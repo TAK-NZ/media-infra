@@ -8,11 +8,12 @@ import { Construct } from 'constructs';
 import { MEDIAMTX_PORTS } from '../utils/constants';
 
 /**
- * Policy of every TLS listener: TLS 1.2 (restricted suites) and 1.3 only. Without sslPolicy AWS applies
+ * Policy of every TLS listener: TLS 1.2 (restricted suites) and 1.3 only, with hybrid post-quantum key exchange
+ * (ML-KEM) for TLS 1.3 clients that offer it. Without sslPolicy AWS applies
  * ELBSecurityPolicy-2016-08, which still allows TLS 1.0 and 1.1 and CBC suites. Every client of the encrypted media
  * endpoints is expected to support modern TLS.
  */
-const MEDIA_TLS_POLICY = elbv2.SslPolicy.TLS13_RES;
+const MEDIA_TLS_POLICY = elbv2.SslPolicy.TLS13_12_RES_PQ;
 export interface MediaNlbProps {
   vpc: ec2.IVpc;
   /** Shared ACM certificate imported from BaseInfra; never exported */

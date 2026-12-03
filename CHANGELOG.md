@@ -11,6 +11,9 @@
 ## Version History
 
 ### Pending Release
+#### Offer hybrid post-quantum key exchange on the TLS listeners
+- :rocket: Change `sslPolicy` of the five TLS listeners (RTMPS, RTSPS, playback, API and WebRTC signalling) from `ELBSecurityPolicy-TLS13-1-2-Res-2021-06` to `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` (`SslPolicy.TLS13_12_RES_PQ`). The protocols and cipher suites are the same (TLS 1.2 with restricted suites, and TLS 1.3); the policy adds hybrid post-quantum key exchange (ML-KEM) for TLS 1.3 clients that offer it, and other clients negotiate a classical key exchange as before. The SRT listener (UDP) and the opt-in plaintext listeners have no TLS policy. The change updates the listeners in place with no replacement.
+- :white_check_mark: Update test/unit/tls-policy.test.ts to expect the new policy
 #### Fix the cross-spawn npm audit finding
 `npm audit` reported a critical finding, GHSA-ghv9-86vm-4v8m (command injection on Windows), in cross-spawn 7.0.x. It is a
 transitive dependency of Jest (through `execa`), so it affects the test tooling only. `aws-cdk-lib` 2.278.0 and
