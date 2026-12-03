@@ -11,6 +11,12 @@
 ## Version History
 
 ### Pending Release
+#### Fix the cross-spawn npm audit finding
+`npm audit` reported a critical finding, GHSA-ghv9-86vm-4v8m (command injection on Windows), in cross-spawn 7.0.x. It is a
+transitive dependency of Jest (through `execa`), so it affects the test tooling only. `aws-cdk-lib` 2.278.0 and
+`aws-cdk` 2.1149.0 are already the latest releases.
+- :arrow_up: Update cross-spawn to 7.1.2 in `package-lock.json` with `npm audit fix`, so `npm audit` reports no findings
+- :arrow_up: Update `@types/node` to 26.6.11
 #### Fix deleting the stack
 
 - :bug: Deleting the MediaInfra stack failed with `The specified capacity provider is in use and cannot be removed` on `MediaComputeMediaCluster…` (`AWS::ECS::ClusterCapacityProviderAssociations`) and needed a manual scale-down of the Auto Scaling group. CloudFormation removes the capacity provider from the cluster before it deletes the group, and ECS refuses while the one container instance is still registered. The group has a minimum of one instance and managed scaling never removes the last one, so this happened on every delete (seen on `TAK-Akl-MediaInfra` in ap-southeast-6).
