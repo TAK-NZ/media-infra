@@ -195,6 +195,10 @@ and then need several reloads to recover.
 > dronestock.com and are fetched on demand into the gitignored
 > `test-streams/media/`.
 
+#### Set the TLS policy on the load balancer listeners
+- :tada: Set `sslPolicy` to `ELBSecurityPolicy-TLS13-1-2-Res-2021-06` (`SslPolicy.TLS13_RES`) on the five TLS listeners of the media network load balancer: RTMPS, RTSPS, playback, API and WebRTC signalling. Without it AWS applies `ELBSecurityPolicy-2016-08`, which still allows TLS 1.0 and 1.1 and CBC cipher suites. TLS 1.2 (restricted suites) and TLS 1.3 remain; every client of the encrypted media endpoints is expected to support them. The SRT listener (UDP, encrypted by SRT itself) and the opt-in plaintext RTMP and RTSP listeners have no TLS policy. The change updates the listeners in place with no replacement.
+- :white_check_mark: Add test/unit/tls-policy.test.ts: every TLS listener, in both profiles, names that policy, so a new TLS listener without one fails the test.
+
 ### v10.0.0 - 2026-08-23
 
 > [!WARNING]
