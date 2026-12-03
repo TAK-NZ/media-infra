@@ -7,6 +7,12 @@ import * as route53targets from 'aws-cdk-lib/aws-route53-targets';
 import { Construct } from 'constructs';
 import { MEDIAMTX_PORTS } from '../utils/constants';
 
+/**
+ * Policy of every TLS listener: TLS 1.2 (restricted suites) and 1.3 only. Without sslPolicy AWS applies
+ * ELBSecurityPolicy-2016-08, which still allows TLS 1.0 and 1.1 and CBC suites. Every client of the encrypted media
+ * endpoints is expected to support modern TLS.
+ */
+const MEDIA_TLS_POLICY = elbv2.SslPolicy.TLS13_RES;
 export interface MediaNlbProps {
   vpc: ec2.IVpc;
   /** Shared ACM certificate imported from BaseInfra; never exported */
@@ -120,6 +126,7 @@ export class MediaNlb extends Construct {
       port: MEDIAMTX_PORTS.RTMPS,
       protocol: elbv2.Protocol.TLS,
       certificates: [props.certificate],
+      sslPolicy: MEDIA_TLS_POLICY,
       defaultTargetGroups: [this.targetGroups.rtmp],
     });
 
@@ -127,6 +134,7 @@ export class MediaNlb extends Construct {
       port: MEDIAMTX_PORTS.RTSPS,
       protocol: elbv2.Protocol.TLS,
       certificates: [props.certificate],
+      sslPolicy: MEDIA_TLS_POLICY,
       defaultTargetGroups: [this.targetGroups.rtsp],
     });
 
@@ -134,6 +142,7 @@ export class MediaNlb extends Construct {
       port: MEDIAMTX_PORTS.PLAYBACK,
       protocol: elbv2.Protocol.TLS,
       certificates: [props.certificate],
+      sslPolicy: MEDIA_TLS_POLICY,
       defaultTargetGroups: [this.targetGroups.playback],
     });
 
@@ -141,6 +150,7 @@ export class MediaNlb extends Construct {
       port: MEDIAMTX_PORTS.API,
       protocol: elbv2.Protocol.TLS,
       certificates: [props.certificate],
+      sslPolicy: MEDIA_TLS_POLICY,
       defaultTargetGroups: [this.targetGroups.api],
     });
 
@@ -150,6 +160,7 @@ export class MediaNlb extends Construct {
       port: MEDIAMTX_PORTS.WEBRTC,
       protocol: elbv2.Protocol.TLS,
       certificates: [props.certificate],
+      sslPolicy: MEDIA_TLS_POLICY,
       defaultTargetGroups: [this.targetGroups.webrtc],
     });
 
