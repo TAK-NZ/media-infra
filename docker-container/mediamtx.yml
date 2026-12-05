@@ -23,7 +23,6 @@ authInternalUsers: []
 api: yes
 apiAddress: 127.0.0.1:4000
 apiEncryption: no
-apiAllowOrigins: ['*']
 apiTrustedProxies: []
 
 #

@@ -147,6 +147,13 @@ These bind to loopback inside the container and are deliberately unreachable:
 through port 9997, which enforces CloudTAK lease authorisation and rewrites
 manifests to signed URLs — exposing 8888 would bypass both.
 
+**HLS codec support**: `mediamtx.yml` leaves `hlsVariant` at the MediaMTX default,
+`lowLatency`, which uses fragmented MP4 segments. These support H264, H265, Opus,
+MPEG-4 Audio (AAC) and more. The `mpegts` variant is intentionally not used: it
+supports H264 video and MPEG-4 Audio only, and the muxer fails immediately on any
+other codec. When MediaMTX cannot produce a playlist, the proxy returns its
+reason to the client as `Stream cannot play: <reason>`.
+
 **Security note**: Plaintext ports (1935, 8554) only exist when
 `enableInsecurePorts` is `true`.
 
@@ -212,7 +219,7 @@ npm run deploy:dev -- --context logLevel=debug
 npm run deploy:prod -- --context imageRetentionCount=10 --context scanOnPush=true
 
 # Override MediaMTX version (drives both the base image and the source build)
-npm run deploy:dev -- --context mediamtxVersion=1.19.0
+npm run deploy:dev -- --context mediamtxVersion=1.22.1
 ```
 
 ## 📚 Documentation

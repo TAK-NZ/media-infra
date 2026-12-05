@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import type { Config } from '../lib/config.js';
-import { verifySignedUrl, SIGNED_URL_TTL_SECONDS } from '../lib/signing.js';
+import { verifySignedUrl } from '../lib/signing.js';
 import NodeCache from 'node-cache';
 import { getCloudTAKPath } from '../lib/persist.js';
 import { Manifest } from '../lib/manifest.js';
@@ -32,14 +32,15 @@ const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
 /**
  * Maps a resource hash back to its real upstream URL.
  *
- * Deliberately outlives the signed-URL TTL so the token is always what expires
- * first. If a cache entry disappeared while its token was still valid, the client
- * would get a misleading 404 "resource not found" rather than a 403 that
- * correctly reports an expired URL.
+ * Every entry is written with an explicit TTL by Manifest.rewriteSignedUrl, which
+ * keeps it alive slightly longer than the token signed for it so the token is
+ * always what expires first. A cache entry that disappeared while its token was
+ * still valid would give the client a misleading 404 "resource not found" rather
+ * than a 403 that correctly reports an expired URL.
+ *
+ * The default TTL only applies to entries written without one.
  */
-const RESOURCE_CACHE_TTL_SECONDS = SIGNED_URL_TTL_SECONDS + 60;
-
-const cache = new NodeCache({ stdTTL: RESOURCE_CACHE_TTL_SECONDS });
+const cache = new NodeCache({ stdTTL: 600 });
 
 /**
  * Send an HLS playlist with caching disabled.
@@ -187,6 +188,58 @@ export function shouldSendProxyBody(
     return method !== 'HEAD' && shouldSendUpstreamBody(status, body);
 }
 
+/**
+ * Extract a human readable reason from an upstream error response body.
+ *
+ * MediaMTX reports failures as `{ "status": "error", "error": "<reason>" }`, for
+ * example `the MPEG-TS variant of HLS supports H264 video only`. Returns null
+ * when the body carries no usable reason, such as an HTML error page from an
+ * intermediate proxy, so callers can fall back to the HTTP status text.
+ */
+export function getUpstreamErrorDetail(body: string): string | null {
+    const text = body.trim();
+    if (!text) return null;
+
+    try {
+        const parsed = JSON.parse(text);
+
+        if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+            return parsed.error.trim().slice(0, 512);
+        }
+
+        // Parseable JSON without a usable error message - the raw blob is noise
+        return null;
+    } catch {
+        // Not JSON - fall through to plain text handling
+    }
+
+    // An HTML error page is noise, not a cause
+    if (text.startsWith('<')) return null;
+
+    return text.slice(0, 512);
+}
+
+async function throwPlaylistError(resPlaylist: Response): Promise<never> {
+    let detail: string | null = null;
+    try {
+        detail = getUpstreamErrorDetail(await resPlaylist.text());
+    } catch {
+        // Body unreadable - fall back to status text
+    }
+
+    const status = `${resPlaylist.status}: ${resPlaylist.statusText}`;
+
+    if (resPlaylist.status === 404) {
+        throw new Err(404, null, detail
+            ? `Stream not found: ${detail}`
+            : `Stream not found: ${status}`);
+    } else {
+        throw new Err(500, null, detail
+            ? `Stream cannot play: ${detail}`
+            : `Failed to fetch playlist: ${status}`);
+    }
+}
+
 export default async function router(schema: Schema, config: Config) {
     await schema.get('/stream/:stream/:type.m3u8', {
         name: 'HLS Manifest',
@@ -222,11 +275,7 @@ export default async function router(schema: Schema, config: Config) {
                 });
 
                 if (!resPlaylist.ok) {
-                    if (resPlaylist.status === 404) {
-                        throw new Err(404, null, `Stream not found: ${resPlaylist.status}: ${resPlaylist.statusText}`);
-                    } else {
-                        throw new Err(500, null, `Failed to fetch playlist: ${resPlaylist.status}: ${resPlaylist.statusText}`);
-                    }
+                    await throwPlaylistError(resPlaylist);
                 }
 
                 res.status(resPlaylist.status);
@@ -253,11 +302,7 @@ export default async function router(schema: Schema, config: Config) {
                 });
 
                 if (!resPlaylist.ok) {
-                    if (resPlaylist.status === 404) {
-                        throw new Err(404, null, `Stream not found: ${resPlaylist.status}: ${resPlaylist.statusText}`);
-                    } else {
-                        throw new Err(500, null, `Failed to fetch playlist: ${resPlaylist.status}: ${resPlaylist.statusText}`);
-                    }
+                    await throwPlaylistError(resPlaylist);
                 }
 
                 res.status(resPlaylist.status);

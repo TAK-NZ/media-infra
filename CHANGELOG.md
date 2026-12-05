@@ -11,6 +11,106 @@
 ## Version History
 
 ### Pending Release
+
+### v9.16.0 - 2026-12-05
+
+> [!NOTE]
+> TAK-NZ versions follow [dfpc-coe/media-infra](https://github.com/dfpc-coe/media-infra). This release is level with
+> upstream v9.16.0 and carries the TAK-NZ specific changes under their own headings. The earlier TAK-NZ release
+> `v10.0.0` (Fargate to EC2) is folded into this version, so no TAK-NZ release is numbered above upstream.
+
+> [!WARNING]
+> Upgrading from a release before the Fargate to EC2 move (previously numbered
+> `v10.0.0`, now part of this version) is not backwards compatible. The media
+> service moves from Fargate to EC2 with `host` network mode:
+>
+> - **A dedicated ECS cluster is created by this stack.** The shared BaseInfra
+>   cluster is Fargate-only and cannot host EC2 capacity providers.
+> - **MediaMTX's HLS listener (8888) is no longer publicly reachable.** It binds to
+>   loopback and is served through the authenticated proxy on 9997. Clients using
+>   `:8888` directly must move to `:9997`.
+> - **Container instances run in public subnets** and require ARM64 (Graviton)
+>   instance types to match the image architecture.
+> - **A new `WebRtcIceIp` output exposes an Elastic IP** used solely as the WebRTC
+>   ICE address. It is not published in DNS.
+
+- :arrow_up: Update MediaMTX to 1.22.1
+- :arrow_up: Update the builder Go image to `golang:1.27-alpine`; MediaMTX 1.21.2 and later require Go 1.27 (upstream v9.12.1)
+- :arrow_up: Update builder and runtime Node images to `node:26-alpine` (Node 26.14) to pick up the Brotli decoder fix for CVE-2026-111497 (upstream v9.13.0)
+- :bug: Fix HLS playback failing with `403 Invalid or expired signed URL` two minutes after it starts (upstream v9.9.0). A variant playlist URL is a long lived handle that a player reloads for the life of a live stream, but every signed URL carried the 120 s segment lifetime. Nested playlist URLs (`m3u8`, `m3u`) are now signed for 12 hours; media segments keep the 120 s lifetime, so the stale segment behaviour that the short lifetime was introduced for does not return. The resource cache entry behind each signed URL is written with the lifetime of its token plus 60 s, so an expiring mapping can no longer turn a valid token into a `404 Resource not found or expired`
+- :bug: Include ephemeral leases when syncing paths from CloudTAK (upstream v9.11.0). The sync asked for `ephemeral=false`, so the lease created each time a user opens CoT-carried video looked unknown and its MediaMTX path was deleted on the next 10 s sync, before playback could start. It now asks for `ephemeral=all`, and ephemeral leases are retained or removed by their own expiry like any other lease
+- :rocket: Pass the upstream MediaMTX error text through to HLS clients when a playlist fetch fails, instead of a generic `Failed to fetch playlist: 500: Internal Server Error` (upstream v9.10.0). A codec limit such as `the MPEG-TS variant of HLS supports H264 video only` is returned as `Stream cannot play: <reason>`
+- :bug: Remove the deprecated `apiAllowOrigins` setting from `mediamtx.yml`. MediaMTX 1.22 logs a deprecation warning for it at every start. The control API listens on loopback only and only the Node app calls it, without `Origin` headers, so no CORS configuration is needed
+- :pencil2: Document HLS codec support in the README
+- :white_check_mark: Add container tests for the signed URL lifetimes and the matching cache lifetimes, the upstream error text extraction, and the `ephemeral=all` lease query
+- :arrow_up: Update the npm dependencies of both packages within their ranges. This clears the `cross-spawn` (critical) and `minimatch` (low) findings in `docker-container`, so `npm audit` reports no vulnerabilities there. `aws-cdk-lib` 2.278.0 and `aws-cdk` 2.1149.0 are already the latest releases
+- :rocket: Restore `.npmrc` (`audit-level=critical`) in the root package. `aws-cdk-lib` 2.278.0 bundles minimatch 11.0.9, which is affected by GHSA-3924-r96c-gp9w (low, fixed in 11.0.10). npm overrides do not apply to bundled dependencies and no CDK release bundles 11.0.10 yet. The file documents the cause and when to remove it
+- :rocket: Align the `package.json` versions (root and `docker-container`) with upstream at `9.16.0`
+
+The sections below are TAK-NZ specific changes that are not part of upstream.
+
+#### Move from Fargate to EC2 with host networking
+
+WebRTC ICE needs direct UDP connectivity between client and server. Fargate's
+`awsvpc` networking cannot provide that path, which is why the previous release
+had to ship with WebRTC disabled. `host` network mode on EC2 removes that
+constraint.
+
+- :tada: Enable WebRTC end to end — signalling on 8889 plus ICE on 8189 over UDP with TCP fallback
+- :rocket: Replace `FargateTaskDefinition`/`FargateService` with `Ec2TaskDefinition`/`Ec2Service` using `NetworkMode.HOST`
+- :rocket: Add EC2 capacity: dedicated ECS cluster, explicit `AWS::EC2::LaunchTemplate`, Auto Scaling Group and ECS capacity provider with managed scaling
+- :rocket: Build the container image for ARM64 (Graviton) and validate that the configured instance type is a Graviton family
+
+#### Split the client path in two
+
+Everything except ICE stays behind the load balancer. ICE alone needs a direct
+route, so it gets a static Elastic IP on the instance.
+
+- :rocket: The load balancer terminates TLS for RTMPS (1936), RTSPS (8555), playback (9996), WebRTC signalling (8889) and the API/HLS proxy (9997), and passes SRT (8890) through unmodified since SRT encrypts itself
+- :rocket: Add an Elastic IP used solely as the WebRTC ICE address. The instance associates it at boot and MediaMTX advertises it as an ICE candidate, so it never appears in DNS — clients receive it inside the WebRTC negotiation
+- :rocket: Pass the ICE address in from CDK rather than reading instance metadata, which would otherwise race the boot-time association and could advertise the instance's ephemeral public address
+- :rocket: Attach target groups to the Auto Scaling Group rather than the ECS service, which sidesteps the ECS limit of five target groups per service. Health checks probe the API port, so a target whose task is not running is still marked unhealthy
+
+#### Keep TLS out of the container
+
+The load balancer integrates with ACM natively, so the shared BaseInfra
+certificate is used as-is and the container holds no certificate material.
+
+- :rocket: Every MediaMTX listener and the Node API server are plaintext; TLS terminates at the load balancer and forwards decrypted traffic inside the VPC
+- :rocket: The container carries no certificate handling code, no ACM permissions on the task role, and no certificate tooling in the image
+
+#### Reduce network exposure
+
+- :rocket: Bind MediaMTX's HLS listener and control API to loopback; the only path to HLS is the proxy on 9997, which enforces lease authorisation and rewrites manifests to signed URLs
+- :rocket: The instance accepts non-ICE ports only from the load balancer's security group. ICE is the single port open to the internet on the instance itself
+- :rocket: `enableInsecurePorts` now governs whether the plaintext RTMP/RTSP ingest listeners exist at all
+
+#### Reliability and correctness
+
+- :bug: Enable `ECS_ENABLE_TASK_IAM_ROLE_NETWORK_HOST` on the container instance. Task IAM roles are off by default under `host` network mode, so without this the container receives no task credentials and EFS IAM authorisation fails
+- :bug: Fix the MediaMTX build's architecture smoke test, which read `go env GOARCH` after that variable had been overridden for cross-compilation. The check always believed the binary was natively runnable and tried to execute an ARM64 binary on the build host
+- :bug: Fix EFS being destroyed on stack deletion in production — the removal policy was hardcoded and now follows `general.removalPolicy`
+- :bug: Fix `npx cdk` resolving to the CDK app instead of the CDK CLI; `package.json` declared a `bin` entry named `cdk` that shadowed the real CLI once `bin/cdk.js` had been compiled
+- :bug: Fix npm deploy/synth/diff scripts passing `--context environment=` when the app reads `envType=`
+- :rocket: Hold full capacity through deployments (`MinimumHealthyPercent: 100`) and enable the deployment circuit breaker with rollback; a restarting media server drops every in-flight stream
+- :rocket: Tune UDP socket buffers on the host so MediaMTX gets large buffers from the OS default, avoiding the `setsockopt` failure that previously killed the container
+- :rocket: Move the EFS mount to `/opt/mediamtx`. Mount targets stay in the private subnets — they are per Availability Zone rather than per subnet, so one serves every instance in that AZ regardless of which subnet the instance sits in
+- :rocket: Build the final image stage with no `RUN` steps at all. Commands there execute as the target architecture, which cannot run when cross-building for ARM64 from an x86-64 host without QEMU binfmt handlers
+- :rocket: Propagate service tags to tasks and enable enhanced Container Insights in both environments
+- :rocket: Make MediaMTX log level configurable per environment and overridable from the CLI
+
+#### Tests
+
+- :white_check_mark: Add `media-infra-synth.test.ts` — 36 assertions against the synthesised template covering host networking, TLS termination per port, target group wiring, the ICE path bypassing the load balancer, network exposure, deployment configuration and EFS retention
+- :white_check_mark: Remove tests that asserted on local literals rather than real behaviour
+
+#### Dependencies
+
+- :arrow_up: `aws-cdk-lib` 2.266.0, `aws-cdk` 2.1138.0, `constructs` 10.8.1, `jest` 30.4.2, `ts-jest` 29.4.12, `@types/node` 26.2.0
+- :arrow_up: Container: `typescript` 7.0.2, `undici` 8.10.0, `uuid` 14.0.2, `eslint` 10.9.0, `@openaddresses/batch-schema` 10.27.0, `@sinclair/typebox` 0.34.52, `node-cron` 4.6.0, `tsx` 4.23.12
+- :arrow_up: Root TypeScript held at 6.0.3; `ts-jest` requires `typescript <7`
+- :arrow_up: `npm audit` reports no vulnerabilities in either package
+
 #### Offer hybrid post-quantum key exchange on the TLS listeners
 - :rocket: Change `sslPolicy` of the five TLS listeners (RTMPS, RTSPS, playback, API and WebRTC signalling) from `ELBSecurityPolicy-TLS13-1-2-Res-2021-06` to `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` (`SslPolicy.TLS13_12_RES_PQ`). The protocols and cipher suites are the same (TLS 1.2 with restricted suites, and TLS 1.3); the policy adds hybrid post-quantum key exchange (ML-KEM) for TLS 1.3 clients that offer it, and other clients negotiate a classical key exchange as before. The SRT listener (UDP) and the opt-in plaintext listeners have no TLS policy. The change updates the listeners in place with no replacement.
 - :white_check_mark: Update test/unit/tls-policy.test.ts to expect the new policy
@@ -208,83 +308,88 @@ and then need several reloads to recover.
 - :tada: Set `sslPolicy` to `ELBSecurityPolicy-TLS13-1-2-Res-2021-06` (`SslPolicy.TLS13_RES`) on the five TLS listeners of the media network load balancer: RTMPS, RTSPS, playback, API and WebRTC signalling. Without it AWS applies `ELBSecurityPolicy-2016-08`, which still allows TLS 1.0 and 1.1 and CBC cipher suites. TLS 1.2 (restricted suites) and TLS 1.3 remain; every client of the encrypted media endpoints is expected to support them. The SRT listener (UDP, encrypted by SRT itself) and the opt-in plaintext RTMP and RTSP listeners have no TLS policy. The change updates the listeners in place with no replacement.
 - :white_check_mark: Add test/unit/tls-policy.test.ts: every TLS listener, in both profiles, names that policy, so a new TLS listener without one fails the test.
 
-### v10.0.0 - 2026-08-23
+### v9.15.1 - 2026-11-17
 
-> [!WARNING]
-> This release moves the media service from Fargate to EC2 with `host` network
-> mode. The change is not backwards compatible:
->
-> - **A dedicated ECS cluster is created by this stack.** The shared BaseInfra
->   cluster is Fargate-only and cannot host EC2 capacity providers.
-> - **MediaMTX's HLS listener (8888) is no longer publicly reachable.** It binds to
->   loopback and is served through the authenticated proxy on 9997. Clients using
->   `:8888` directly must move to `:9997`.
-> - **Container instances run in public subnets** and require ARM64 (Graviton)
->   instance types to match the image architecture.
-> - **A new `WebRtcIceIp` output exposes an Elastic IP** used solely as the WebRTC
->   ICE address. It is not published in DNS.
+> [!NOTE]
+> TAK-NZ: not applicable. The `libatomic` fix is for the amd64 Node 26 runtime. TAK-NZ builds the image for ARM64 only, and the final image stage has no `RUN` steps. The ARM64 image was built and started with Node 26.14 to confirm.
 
-#### Move from Fargate to EC2 with host networking
+- :bug: Install `libatomic` in the final image so the amd64 Node 26 runtime can start
+- :white_check_mark: Build the amd64 and arm64 images in CI and confirm `node` starts
 
-WebRTC ICE needs direct UDP connectivity between client and server. Fargate's
-`awsvpc` networking cannot provide that path, which is why the previous release
-had to ship with WebRTC disabled. `host` network mode on EC2 removes that
-constraint.
+### v9.15.0 - 2026-11-16
 
-- :tada: Enable WebRTC end to end — signalling on 8889 plus ICE on 8189 over UDP with TCP fallback
-- :rocket: Replace `FargateTaskDefinition`/`FargateService` with `Ec2TaskDefinition`/`Ec2Service` using `NetworkMode.HOST`
-- :rocket: Add EC2 capacity: dedicated ECS cluster, explicit `AWS::EC2::LaunchTemplate`, Auto Scaling Group and ECS capacity provider with managed scaling
-- :rocket: Build the container image for ARM64 (Graviton) and validate that the configured instance type is a Graviton family
+- :arrow_up: Update MediaMTX to 1.21.4
 
-#### Split the client path in two
+### v9.14.0 - 2026-11-06
 
-Everything except ICE stays behind the load balancer. ICE alone needs a direct
-route, so it gets a static Elastic IP on the instance.
+> [!NOTE]
+> TAK-NZ: not adopted. The single instance is pinned by the Auto Scaling Group (`maxCapacity` of 1, so there is no scale-in to protect against) and the Elastic IP is associated at boot from user data. The service already had a container health check, a 300 s health check grace period and a deployment circuit breaker.
 
-- :rocket: The load balancer terminates TLS for RTMPS (1936), RTSPS (8555), playback (9996), WebRTC signalling (8889) and the API/HLS proxy (9997), and passes SRT (8890) through unmodified since SRT encrypts itself
-- :rocket: Add an Elastic IP used solely as the WebRTC ICE address. The instance associates it at boot and MediaMTX advertises it as an ICE candidate, so it never appears in DNS — clients receive it inside the WebRTC negotiation
-- :rocket: Pass the ICE address in from CDK rather than reading instance metadata, which would otherwise race the boot-time association and could advertise the instance's ephemeral public address
-- :rocket: Attach target groups to the Auto Scaling Group rather than the ECS service, which sidesteps the ECS limit of five target groups per service. Health checks probe the API port, so a target whose task is not running is still marked unhealthy
+- :bug: Associate the media EIP from inside the service task (`lib/eip.ts`) and reconcile it every minute so the address follows the task wherever ECS places it; the one-shot host UserData association is removed
+- :bug: Enable capacity provider managed termination protection and draining, protect ASG instances from scale-in, and terminate `OldestInstance` so a post-deploy scale-in can no longer remove the host running the new task
+- :rocket: Add a container health check on `:9997` and a 300s service health check grace period so deployments wait for the new task to serve before stopping the old one
 
-#### Keep TLS out of the container
+### v9.13.0 - 2026-11-06
 
-The load balancer integrates with ACM natively, so the shared BaseInfra
-certificate is used as-is and the container holds no certificate material.
+- :arrow_up: Update builder and runtime Node images to `node:26-alpine` (Node 26.13+) to pick up the Brotli decoder fix for CVE-2026-111497 - Closes: https://github.com/dfpc-coe/media-infra/issues/61
+- :arrow_up: Update GitHub Actions to `actions/checkout@v7`, `actions/setup-node@v7`, `docker/setup-buildx-action@v4`, `docker/setup-qemu-action@v4`, and `softprops/action-gh-release@v3`
+- :rocket: Remove the `wftak-staging` image build from the ECR workflow
 
-- :rocket: Every MediaMTX listener and the Node API server are plaintext; TLS terminates at the load balancer and forwards decrypted traffic inside the VPC
-- :rocket: The container carries no certificate handling code, no ACM permissions on the task role, and no certificate tooling in the image
+### v9.12.1 - 2026-10-15
 
-#### Reduce network exposure
+- :bug: Bump MediaMTX builder image to `golang:1.27-alpine`; MediaMTX v1.21.2 requires Go 1.27
 
-- :rocket: Bind MediaMTX's HLS listener and control API to loopback; the only path to HLS is the proxy on 9997, which enforces lease authorisation and rewrites manifests to signed URLs
-- :rocket: The instance accepts non-ICE ports only from the load balancer's security group. ICE is the single port open to the internet on the instance itself
-- :rocket: `enableInsecurePorts` now governs whether the plaintext RTMP/RTSP ingest listeners exist at all
+### v9.12.0 - 2026-10-15
 
-#### Reliability and correctness
+> [!NOTE]
+> TAK-NZ: the secret handling was already in place. The MediaMTX version is now 1.22.1 (see v9.16.0).
 
-- :bug: Enable `ECS_ENABLE_TASK_IAM_ROLE_NETWORK_HOST` on the container instance. Task IAM roles are off by default under `host` network mode, so without this the container receives no task credentials and EFS IAM authorisation fails
-- :bug: Fix the MediaMTX build's architecture smoke test, which read `go env GOARCH` after that variable had been overridden for cross-compilation. The check always believed the binary was natively runnable and tried to execute an ARM64 binary on the build host
-- :bug: Fix EFS being destroyed on stack deletion in production — the removal policy was hardcoded and now follows `general.removalPolicy`
-- :bug: Fix `npx cdk` resolving to the CDK app instead of the CDK CLI; `package.json` declared a `bin` entry named `cdk` that shadowed the real CLI once `bin/cdk.js` had been compiled
-- :bug: Fix npm deploy/synth/diff scripts passing `--context environment=` when the app reads `envType=`
-- :rocket: Hold full capacity through deployments (`MinimumHealthyPercent: 100`) and enable the deployment circuit breaker with rollback; a restarting media server drops every in-flight stream
-- :rocket: Tune UDP socket buffers on the host so MediaMTX gets large buffers from the OS default, avoiding the `setsockopt` failure that previously killed the container
-- :rocket: Move the EFS mount to `/opt/mediamtx`. Mount targets stay in the private subnets — they are per Availability Zone rather than per subnet, so one serves every instance in that AZ regardless of which subnet the instance sits in
-- :rocket: Build the final image stage with no `RUN` steps at all. Commands there execute as the target architecture, which cannot run when cross-building for ARM64 from an x86-64 host without QEMU binfmt handlers
-- :rocket: Propagate service tags to tasks and enable enhanced Container Insights in both environments
-- :rocket: Make MediaMTX log level configurable per environment and overridable from the CLI
+- :arrow_up: Update to MediaMTX@1.21.2
+- :rocket: Move AWS Secrets from Task Definition's `Environment` to `Secrets` to avoid logging sensitive data in ECS Task logs
 
-#### Tests
+### v9.11.0 - 2026-08-11
 
-- :white_check_mark: Add `media-infra-synth.test.ts` — 36 assertions against the synthesised template covering host networking, TLS termination per port, target group wiring, the ICE path bypassing the load balancer, network exposure, deployment configuration and EFS retention
-- :white_check_mark: Remove tests that asserted on local literals rather than real behaviour
+- :bug: Sync all leases regardless of if they are ephemeral to ensure source based leases are retained
 
-#### Dependencies
+### v9.10.0 - 2026-08-09
 
-- :arrow_up: `aws-cdk-lib` 2.266.0, `aws-cdk` 2.1138.0, `constructs` 10.8.1, `jest` 30.4.2, `ts-jest` 29.4.12, `@types/node` 26.2.0
-- :arrow_up: Container: `typescript` 7.0.2, `undici` 8.10.0, `uuid` 14.0.2, `eslint` 10.9.0, `@openaddresses/batch-schema` 10.27.0, `@sinclair/typebox` 0.34.52, `node-cron` 4.6.0, `tsx` 4.23.12
-- :arrow_up: Root TypeScript held at 6.0.3; `ts-jest` requires `typescript <7`
-- :arrow_up: `npm audit` reports no vulnerabilities in either package
+> [!NOTE]
+> TAK-NZ: the error pass-through is adopted. `hlsVariant` is left at the MediaMTX default `lowLatency` rather than pinned to `fmp4`. It is also fragmented MP4 based and keeps Low-Latency HLS, which the proxy supports.
+
+- :bug: Pass the upstream MediaMTX error text through to HLS clients when a playlist fetch fails, instead of a generic `Failed to fetch playlist: 500: Internal Server Error`. A codec limit such as `the MPEG-TS variant of HLS supports H264 video only` is now returned as `Stream cannot play: <reason>` - Closes: https://github.com/dfpc-coe/CloudTAK/issues/1641
+- :tada: Pin the HLS variant explicitly to `fmp4` in `mediamtx.yml` - unlike `mpegts` (H264 video and MPEG-4 Audio only), fMP4 segments support H265, Opus & more
+- :pencil2: Document HLS codec support and the reason `mpegts` is not used in the README
+
+### v9.9.0 - 2026-07-29
+
+- :bug: Fix HLS proxy streams failing with `403 Invalid or expired signed URL` after 10 minutes of playback. A variant playlist URL is a long
+lived handle that a player reloads for the life of a live stream, so it is now signed with a session length token rather than a segment length one
+
+### v9.8.1 - 2026-07-29
+
+> [!NOTE]
+> TAK-NZ: not applicable. The log level is already configurable per environment as `LOG_LEVEL`.
+
+- :tada: Expose a `MEDIAMTX_LOGLEVEL` environment variable for setting the MediaMTX log level, wired to a new `MediaMTXLogLevel` CloudFormation parameter (replaces `LOG_LEVEL`/`LogLevel`)
+
+### v9.8.0 - 2026-07-25
+
+> [!NOTE]
+> TAK-NZ: not applicable. The CDK stack builds the image for ARM64 only.
+
+- :rocket: Add support for multiarch builds and test to ensure no regressions - Closes: https://github.com/dfpc-coe/media-infra/issues/53
+
+### v9.7.0 - 2026-07-23
+
+- :arrow_up: Update to MediaMTX@1.19.2
+
+### v9.6.0 - 2026-07-19
+
+> [!NOTE]
+> TAK-NZ: CoTURN configuration is not adopted. WebRTC ICE is served directly from the Elastic IP, so no TURN relay is needed.
+
+- :rocket: Rewrite build script as typescript
+- :tada: Add support for CoTURN configuration
 
 ### v9.5.0 - 2026-07-02
 

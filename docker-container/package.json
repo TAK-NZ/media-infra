@@ -1,6 +1,6 @@
 {
   "name": "mediamtx-persist",
-  "version": "10.0.0",
+  "version": "9.16.0",
   "description": "MediaMTX configuration persistence and API server for TAK.NZ",
   "type": "module",
   "main": "dist/index.js",

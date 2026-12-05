@@ -47,7 +47,7 @@
         "mediamtxImageTag": "latest"
       },
       "mediamtx": {
-        "version": "1.19.0",
+        "version": "1.22.1",
         "buildRevision": 2
       }
     },
@@ -81,7 +81,7 @@
         "mediamtxImageTag": "stable"
       },
       "mediamtx": {
-        "version": "1.19.0",
+        "version": "1.22.1",
         "buildRevision": 2
       }
     },
