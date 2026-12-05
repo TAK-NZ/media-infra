@@ -6,6 +6,12 @@ import type { Config } from './config.js';
 import NodeCache from 'node-cache';
 import Err from '@openaddresses/batch-error';
 
+/**
+ * Extra time a resource mapping stays cached after its token expires, so the
+ * token is always what expires first and the client sees a 403 rather than a 404.
+ */
+const CACHE_TTL_MARGIN_SECONDS = 60;
+
 export class Manifest {
     static readonly URI_TAGS = ['#EXT-X-MAP', '#EXT-X-MEDIA', '#EXT-X-PART', '#EXT-X-PRELOAD-HINT'];
 
@@ -22,15 +28,20 @@ export class Manifest {
     ): string {
         const absoluteUrl = new URL(uri, baseUrl).href;
         const resourceHash = Manifest.resourceHash(absoluteUrl);
-        cache.set(`${stream}-${resourceHash}`, absoluteUrl);
-
         const ext = path.parse(new URL(absoluteUrl).pathname).ext;
 
-        if (ext && ext.length > 1) {
-            return generateSignedUrl(config.SigningSecret, stream, resourceHash, ext.slice(1));
-        } else {
+        if (!ext || ext.length <= 1) {
             throw new Err(400, null, `Unsupported media segment type: ${ext}`);
         }
+
+        const { url, expires } = generateSignedUrl(config.SigningSecret, stream, resourceHash, ext.slice(1));
+
+        // The cache entry must outlive the token signed for it, otherwise an
+        // expiring mapping turns a valid token into a 404 "resource not found"
+        // instead of the resource it signs
+        cache.set(`${stream}-${resourceHash}`, absoluteUrl, expires + CACHE_TTL_MARGIN_SECONDS);
+
+        return url;
     }
 
     static rewriteUriTag(
