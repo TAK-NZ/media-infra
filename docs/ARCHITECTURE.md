@@ -121,10 +121,11 @@ Groups are instance-type and attach to the Auto Scaling Group rather than the EC
 service, which avoids the ECS limit of five target groups per service.
 
 #### 5. WebRTC ICE Endpoint
-- **Elastic IP**: Static address associated by the instance at boot
+- **Elastic IP**: Static address associated by the instance at boot and re-associated by a systemd timer (`media-eip.timer`, every minute) whenever nothing holds it. User data runs only once per instance, so without the timer a released address stays unowned while MediaMTX keeps advertising it, and every WebRTC connection (including CloudTAK's Go Live) fails with `media connection timed out (ice checking)`. Boot takes the address from any other holder; the timer never does, so a draining old instance cannot pull it back from its replacement
 - **Not in DNS**: MediaMTX advertises it as an ICE candidate, so clients receive it inside the WebRTC negotiation and only ever resolve the load balancer name
 - **Why static**: keeps advertised ICE candidates valid across instance replacement
 - **Address source**: passed in from CDK rather than read from instance metadata, which would race the boot-time association and could advertise the ephemeral public IP
+- **Check**: `aws ec2 describe-addresses --allocation-ids <eipalloc>` should show the media instance as `InstanceId`; no `InstanceId` means ICE is down. Instances launched before the timer existed do not have it: replace the instance once after upgrading (terminate it and the Auto Scaling group launches a new one; this is a hard cutover, publishers reconnect), or associate the address by hand
 
 ### Security Architecture
 

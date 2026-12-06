@@ -130,6 +130,21 @@ describe('MediaInfraStack synthesis', () => {
       expect(userData).toContain('ECS_ENABLE_TASK_IAM_ROLE_NETWORK_HOST=true');
     });
 
+    it('attaches the Elastic IP at boot and keeps it attached with a timer', () => {
+      const userData = renderedUserData(synth());
+      // User data runs once per instance, so a one-shot association leaves the
+      // advertised ICE address unowned for good if it is ever released.
+      expect(userData).toContain('/usr/local/sbin/media-eip-attach --takeover');
+      expect(userData).toContain('systemctl enable --now media-eip.timer');
+      expect(userData).toContain('OnUnitActiveSec=1min');
+    });
+    it('only takes the Elastic IP from another instance at boot', () => {
+      const userData = renderedUserData(synth());
+      // The timer runs without --takeover: an old instance that is still draining
+      // must not pull the address back from its replacement.
+      expect(userData).toMatch(/ExecStart=\/usr\/local\/sbin\/media-eip-attach\n/);
+      expect(userData).toContain('"${1:-}" != "--takeover"');
+    });
     it('raises the host UDP socket buffer defaults', () => {
       const userData = renderedUserData(synth());
 

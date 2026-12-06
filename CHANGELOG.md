@@ -12,6 +12,11 @@
 
 ### Pending Release
 
+#### Keep the WebRTC Elastic IP attached
+- :bug: WebRTC ICE failed for every client (CloudTAK's Go Live stopped at `media connection timed out (ice checking)`) because the Elastic IP that MediaMTX advertises was not associated with the instance. The association was made once in user data, which runs only once per instance, and nothing re-attached the address after it was lost; a second instance claiming it with `--allow-reassociation` and then being removed is the likely cause. The user data now installs `media-eip.timer`, which every minute re-attaches the address when nothing holds it. It does not take the address from another instance, so a draining instance cannot take it back from its replacement; the boot-time association still takes it over.
+> [!NOTE]
+> The timer only exists on instances launched with this user data. After deploying, replace the media instance once (terminate it and the Auto Scaling group launches a new one; publishers reconnect), or associate the address by hand: `aws ec2 associate-address --instance-id <id> --allocation-id <eipalloc> --allow-reassociation`.
+
 ### v9.16.0 - 2026-12-05
 
 > [!NOTE]
