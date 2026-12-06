@@ -12,6 +12,13 @@
 
 ### Pending Release
 
+#### Encrypt SRT with a passphrase per lease
+- :rocket: SRT reads and publishes now need a passphrase. It is set in each path's MediaMTX configuration (`srtReadPassphrase` and `srtPublishPassphrase`), derived from the signing secret CloudTAK and this service already share (`docker-container/lib/srt-passphrase.ts`), so nothing is stored and CloudTAK computes the same value for the SRT URL it hands out. A client that sends none is rejected: SRT used to run unencrypted because no passphrase was ever set.
+- :bug: The path sync no longer replaces every path every 10 seconds. It compared `runOnInit` as `""` against `undefined`, so it always saw a difference, and MediaMTX closes and recreates a path whenever its config is replaced. It now compares the settings the sync sets (`pathNeedsUpdate`), which also means a changed source of a proxied lease is picked up.
+- The path `POST` and `PATCH` routes set the same passphrase.
+> [!WARNING]
+> Existing SRT URLs stop working, including feeds already pushed to TAK Server's Video Manager. Deploy this together with the CloudTAK release that adds `&passphrase=` to the SRT URL: each side rejects the other until both are deployed. Every path is replaced once when this is first deployed, which briefly disconnects its publisher.
+
 #### Keep the WebRTC Elastic IP attached
 - :bug: WebRTC ICE failed for every client (CloudTAK's Go Live stopped at `media connection timed out (ice checking)`) because the Elastic IP that MediaMTX advertises was not associated with the instance. The association was made once in user data, which runs only once per instance, and nothing re-attached the address after it was lost; a second instance claiming it with `--allow-reassociation` and then being removed is the likely cause. The user data now installs `media-eip.timer`, which every minute re-attaches the address when nothing holds it. It does not take the address from another instance, so a draining instance cannot take it back from its replacement; the boot-time association still takes it over.
 > [!NOTE]

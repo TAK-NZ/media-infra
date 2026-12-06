@@ -123,7 +123,7 @@ directly, because it needs a direct UDP path no load balancer can carry.
 | 8889 | WebRTC | WHEP/WHIP signalling | Terminated at NLB | Always enabled |
 | 9996 | HTTPS | Recording playback | Terminated at NLB | Always enabled |
 | 9997 | HTTPS | CloudTAK media API and HLS delivery | Terminated at NLB | Always enabled |
-| 8890 | SRT | SRT ingest over UDP | SRT's own encryption | Always enabled |
+| 8890 | SRT | SRT ingest over UDP | SRT passphrase, one per lease (`&passphrase=` in the URL) | Always enabled |
 | 1935 | RTMP | RTMP streaming, plaintext | None | Conditional (insecure) |
 | 8554 | RTSP | RTSP streaming, plaintext | None | Conditional (insecure) |
 

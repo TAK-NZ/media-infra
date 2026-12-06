@@ -151,7 +151,7 @@ npm run deploy:prod   # Production environment
 ### **Secure Protocols (Always Available)**
 - **RTMPS (1936)**: RTMP over TLS encryption
 - **RTSPS (8555)**: RTSP over TLS encryption  
-- **SRTS (8890)**: SRT with encryption
+- **SRTS (8890)**: SRT, encrypted with a per-lease passphrase
 - **HLS (8888)**: HTTP Live Streaming over HTTPS
 - **API (9997)**: MediaMTX API over HTTPS
 

@@ -60,7 +60,7 @@ npm run deploy:dev -- --context r53ZoneName=custom.tak.nz
 |----------|------|------------|----------|
 | **RTMPS** | 1936 | `rtmps://media.tak.nz:1936/{stream-id}` | OBS, streaming software |
 | **RTSPS** | 8555 | `rtsps://media.tak.nz:8555/{stream-id}` | IP cameras, media players |
-| **SRTS** | 8890 | `srt://media.tak.nz:8890?streamid=read:{stream-id}` | Low-latency streaming |
+| **SRTS** | 8890 | `srt://media.tak.nz:8890?streamid=read:{stream-id}&passphrase={passphrase}` | Low-latency streaming |
 | **HLS** | 8888 | `https://media.tak.nz:8888/{stream-id}/index.m3u8` | Web browsers, mobile |
 | **API** | 9997 | `https://media.tak.nz:9997/v3/config` | Management API |
 

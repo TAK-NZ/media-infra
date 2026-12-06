@@ -9,6 +9,7 @@ import proxy from '../lib/proxy.js';
 import Err from '@openaddresses/batch-error';
 import { authenticateMediaMTXRequest, MEDIA_MTX_AUTH_CACHE_TTL_SECONDS } from '../lib/mediamtx-auth.js';
 import { MediaMTXAuthRequest, StandardResponse } from '../lib/types.js';
+import { srtPassphrase } from '../lib/srt-passphrase.js';
 
 export default async function router(schema: Schema, config: Config) {
     const authCache = new NodeCache({
@@ -158,6 +159,8 @@ export default async function router(schema: Schema, config: Config) {
                         source: req.body.source ? req.body.source : undefined,
                         sourceOnDemand: req.body.source ? true : undefined,
                         record: req.body.record,
+                        srtReadPassphrase: srtPassphrase(config.SigningSecret, req.body.name),
+                        srtPublishPassphrase: srtPassphrase(config.SigningSecret, req.body.name),
                         recordPath: '/opt/mediamtx/recordings/%path/%Y-%m-%d_%H-%M-%S-%f',
                         recordFormat: 'fmp4',
                         recordPartDuration: '1s',
@@ -209,6 +212,8 @@ export default async function router(schema: Schema, config: Config) {
                         source: req.body.source ? req.body.source : undefined,
                         sourceOnDemand: req.body.source ? true : undefined,
                         record: req.body.record,
+                        srtReadPassphrase: srtPassphrase(config.SigningSecret, req.params.path),
+                        srtPublishPassphrase: srtPassphrase(config.SigningSecret, req.params.path),
                         recordPath: '/opt/mediamtx/recordings/%path/%Y-%m-%d_%H-%M-%S-%f',
                         recordFormat: 'fmp4',
                         recordPartDuration: '1s',
