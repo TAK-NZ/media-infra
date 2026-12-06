@@ -11,6 +11,14 @@
 ## Version History
 
 ### Pending Release
+- :rocket: Replace the Demo Testing Pipeline with a plain Demo Deployment. Demo stays on the `dev-test` profile and is no longer switched to the prod profile and back on every push to main. Removes the revert step, the instance type and task size overrides that the prod window needed, the `DEMO_TEST_DURATION` wait and the placeholder test
+- :bug: Fix the change-set validation, which never ran: creating the change set failed with a validation error and the script still printed "No resource replacements detected". `validate-changeset.sh` now takes the template that `cdk synth` wrote, blocks any resource delete (change action `Remove`), and ignores removals of `AWS::Lambda::Version`
+- :tada: Add `.github/accepted-deletes.txt`. A delete passes only when its logical ID is listed there, through a reviewed pull request
+- :rocket: Remove the `[force-deploy]` commit message override and the unused `force_deploy` dispatch input. No commit message is interpolated into a shell command any more
+- :rocket: Remove `scripts/github/check-breaking-changes.sh` and its workflow step, which compared against no deployed stack in CI
+- :rocket: Production Deployment synthesizes the prod template with the deploy flags before validating the change set
+- :rocket: Stop running the CDK tests and the Demo and Production image builds on every push or tag as their own workflows. They still run on pull requests and inside the deployment workflows
+- :pencil2: Update `docs/AWS_GITHUB_SETUP.md` sections 5, 6 and 9
 
 #### Encrypt SRT with a passphrase per lease
 - :rocket: SRT reads and publishes now need a passphrase. It is set in each path's MediaMTX configuration (`srtReadPassphrase` and `srtPublishPassphrase`), derived from the signing secret CloudTAK and this service already share (`docker-container/lib/srt-passphrase.ts`), so nothing is stored and CloudTAK computes the same value for the SRT URL it hands out. A client that sends none is rejected: SRT used to run unencrypted because no passphrase was ever set.
