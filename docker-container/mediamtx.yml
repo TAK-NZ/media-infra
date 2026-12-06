@@ -72,7 +72,10 @@ webrtcLocalTCPAddress: :8189
 webrtcIPsFromInterfaces: no
 webrtcAdditionalHosts: []
 
-# SRT carries its own encryption, so it passes through the NLB unmodified.
+# SRT encrypts only when both ends use a passphrase. The passphrase is set per lease in each
+# path's configuration (srtReadPassphrase / srtPublishPassphrase, see lib/srt-passphrase.ts), so
+# there is none here, and a client that sends none is rejected. SRT passes through the NLB
+# unmodified.
 srt: yes
 srtAddress: :8890
 

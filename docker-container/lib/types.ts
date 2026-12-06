@@ -6,6 +6,8 @@ export const Path = Type.Object({
     runOnInit: Type.Optional(Type.String()),
     source: Type.Optional(Type.String()),
     sourceOnDemand: Type.Optional(Type.Boolean()),
+    srtReadPassphrase: Type.Optional(Type.String()),
+    srtPublishPassphrase: Type.Optional(Type.String()),
 });
 
 export const CloudTAKRemotePath = Type.Object({

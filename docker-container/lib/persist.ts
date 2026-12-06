@@ -3,7 +3,7 @@ import type { Config } from './config.js';
 import { managementToken } from './auth.js';
 import { fetch } from 'undici';
 import { CloudTAKRemotePath, CloudTAKRemotePaths, Path } from './types.js';
-import { createPayload, isHLSPath } from './payload.js';
+import { createPayload, isHLSPath, pathNeedsUpdate } from './payload.js';
 import type { Static } from '@sinclair/typebox';
 import cron from 'node-cron';
 
@@ -40,17 +40,11 @@ export async function syncPaths(config: Config): Promise<void> {
             continue;
         }
 
-        const payload = createPayload(path);
-
+        const payload = createPayload(path, config.SigningSecret);
         if (!exists) {
             await createMediaMTXPath(config, payload);
-        } else {
-            if (
-                exists.record !== payload.record
-                || exists.runOnInit !== payload.runOnInit
-            ) {
-                await updateMediaMTXPath(config, payload);
-            }
+        } else if (pathNeedsUpdate(exists, payload)) {
+            await updateMediaMTXPath(config, payload);
         }
     }
 

@@ -103,7 +103,7 @@ Client traffic arrives by two distinct paths.
 - **Technology**: AWS Network Load Balancer (Layer 4)
 - **Purpose**: TLS termination and load balancing for every client-facing port except WebRTC ICE
 - **TLS**: Terminates RTMPS, RTSPS, playback, API and WebRTC signalling using the shared ACM certificate imported from BaseInfra. ELB integrates with ACM natively, so the certificate never leaves AWS and the container holds no certificate material
-- **Pass-through**: SRT is forwarded as UDP without termination, since SRT encrypts itself
+- **Pass-through**: SRT is forwarded as UDP without termination; SRT encrypts end to end with a per-lease passphrase
 - **Health Checks**: All target groups probe the API port, so a target whose task is not running is marked unhealthy
 
 #### 4. Target Groups
@@ -132,7 +132,7 @@ service, which avoids the ECS limit of five target groups per service.
 #### 1. Protocol Security
 - **Secure by Default**: All production deployments use encrypted protocols
 - **TLS Encryption**: RTMPS, RTSPS, playback, API/HLS and WebRTC signalling, all terminated at the load balancer
-- **Self-encrypting protocols**: SRT carries its own encryption; WebRTC media is DTLS/SRTP keyed via the SDP, independent of any TLS certificate
+- **Self-encrypting protocols**: SRT is encrypted with a passphrase that is set per lease, and a client without it is rejected; WebRTC media is DTLS/SRTP keyed via the SDP, independent of any TLS certificate
 - **Optional Insecure**: RTMP and RTSP available for development only
 - **Certificate Management**: Shared ACM certificate from base infrastructure, used by the load balancer and never exported
 
@@ -166,7 +166,7 @@ service, which avoids the ECS limit of five target groups per service.
 #### 3. SRT/SRTS (Secure Reliable Transport)
 - **Port**: 8890
 - **Use Case**: Low-latency streaming with error correction
-- **Security**: Built-in encryption and authentication
+- **Security**: Encrypted with a per-lease passphrase (`srtReadPassphrase` and `srtPublishPassphrase` in the path config, derived from the signing secret in `lib/srt-passphrase.ts`; CloudTAK adds `&passphrase=` to the SRT URL it hands out), plus CloudTAK authentication
 - **Features**: Adaptive bitrate, packet recovery
 
 #### 4. HLS (HTTP Live Streaming)

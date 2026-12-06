@@ -35,13 +35,13 @@ vlc rtsps://media.tak.nz:8555/{stream-id}
 
 #### **SRTS - SRT with Encryption (Port 8890)**
 - **Use Case**: Low-latency streaming with error correction
-- **Security**: Built-in encryption, CloudTAK authentication
-- **URL Format**: `srt://media.tak.nz:8890?streamid=read:{stream-id}`
+- **Security**: Encrypted with a per-lease passphrase, plus CloudTAK authentication. A client that sends no passphrase is rejected
+- **URL Format**: `srt://media.tak.nz:8890?streamid=read:{stream-id}&passphrase={passphrase}`
 - **Features**: Adaptive bitrate, packet recovery, ultra-low latency
 
 ```bash
 # Example FFmpeg streaming
-ffmpeg -i input.mp4 -c copy -f mpegts "srt://media.tak.nz:8890?streamid=read:{stream-id}"
+ffmpeg -i input.mp4 -c copy -f mpegts "srt://media.tak.nz:8890?streamid=read:{stream-id}&passphrase={passphrase}"
 ```
 
 #### **HLS - HTTP Live Streaming (Port 8888)**
@@ -120,7 +120,7 @@ Stream Key: {username}:{password}:{stream-name}
 ```
 Settings → Stream
 Service: Custom
-Server: srt://media.tak.nz:8890?streamid={username}:{password}:{stream-name}
+Server: srt://media.tak.nz:8890?streamid={username}:{password}:{stream-name}&passphrase={passphrase}
 ```
 
 ### **FFmpeg Examples**
@@ -134,7 +134,7 @@ ffmpeg -i input.mp4 -c:v libx264 -c:a aac -f flv \
 #### **Stream to SRT**
 ```bash
 ffmpeg -i input.mp4 -c copy -f mpegts \
-  "srt://media.tak.nz:8890?streamid={username}:{password}:{stream-name}"
+  "srt://media.tak.nz:8890?streamid={username}:{password}:{stream-name}&passphrase={passphrase}"
 ```
 
 #### **Receive from RTSPS**
