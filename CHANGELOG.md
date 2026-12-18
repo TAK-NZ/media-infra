@@ -33,6 +33,11 @@
 > [!NOTE]
 > The timer only exists on instances launched with this user data. After deploying, replace the media instance once (terminate it and the Auto Scaling group launches a new one; publishers reconnect), or associate the address by hand: `aws ec2 associate-address --instance-id <id> --allocation-id <eipalloc> --allow-reassociation`.
 
+#### Upgrade the CDK
+- :arrow_up: Upgrade `aws-cdk-lib` to 2.279.0 and `aws-cdk` to 2.1151.0. The new `aws-cdk-lib` bundles minimatch 11.0.12, which clears GHSA-3924-r96c-gp9w, so `npm audit` reports no findings in the root and `docker-container` packages
+- :rocket: Remove `.npmrc`. It only lowered the audit level to `critical` while that finding was open
+- :arrow_up: Require Node.js 26.15.1 or later. `engines` in both `package.json` files, the CI jobs (`setup-cdk` action and `cdk-test.yml`, which ran Node 22) and the `docker/media-infra` image (`node:26.15.1-alpine` instead of the floating `node:26-alpine`) now agree. MediaMTX stays at 1.22.1, which is the latest release
+
 ### v9.16.0 - 2026-12-05
 
 > [!NOTE]

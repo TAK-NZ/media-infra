@@ -11,7 +11,7 @@
     "test": "tsx --test test/*.test.ts"
   },
   "engines": {
-    "node": ">= 22"
+    "node": ">= 26.15.1"
   },
   "dependencies": {
     "@openaddresses/batch-error": "^2.13.1",

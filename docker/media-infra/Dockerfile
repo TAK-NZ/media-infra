@@ -3,7 +3,7 @@ ARG MEDIAMTX_BASE_IMAGE=bluenviron/mediamtx:1.22.1-ffmpeg
 ARG MEDIAMTX_REPO=https://github.com/bluenviron/mediamtx.git
 ARG MEDIAMTX_BRANCH=v1.22.1
 
-FROM --platform=$BUILDPLATFORM node:26-alpine AS app-builder
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine AS app-builder
 
 WORKDIR /app
 
@@ -17,7 +17,7 @@ COPY docker-container/routes/ ./routes/
 RUN npm run build
 RUN npm prune --omit=dev
 
-FROM node:26-alpine AS node-runtime
+FROM node:26.15.1-alpine AS node-runtime
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS mediamtx-builder
 
