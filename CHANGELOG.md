@@ -11,6 +11,7 @@
 ## Version History
 
 ### Pending Release
+- :rocket: `Test CDK code` also runs when a draft pull request is marked ready for review. It skips drafts, and `build-test` is a required check that a skipped job satisfies, so a pull request opened as a draft could be merged without the CDK tests having run unless a commit was pushed after it was marked ready. The `pull_request` trigger now lists `ready_for_review`.
 - :pencil2: Remove `DEMO_TEST_DURATION`, which no longer exists, from `docs/AWS_GITHUB_SETUP.md`, and reword the notes on the change-set check, the override and the emergency path in section 5 and the changelog entries for the Demo Deployment change
 - :rocket: Replace the Demo Testing Pipeline with a plain Demo Deployment. Demo stays on the `dev-test` profile and is no longer switched to the prod profile and back on every push to main. Removes the revert step, the instance type and task size overrides that the prod window needed, the `DEMO_TEST_DURATION` wait and the placeholder test
 - :rocket: Rebuild the change-set validation. `validate-changeset.sh` now takes the template that `cdk synth` wrote, blocks any resource delete (change action `Remove`), and ignores removals of `AWS::Lambda::Version`
