@@ -11,6 +11,20 @@
 ## Version History
 
 ### Pending Release
+
+### v9.18.0 - 2026-12-24
+
+> [!NOTE]
+> TAK-NZ versions follow [dfpc-coe/media-infra](https://github.com/dfpc-coe/media-infra). This release is level with
+> upstream v9.18.0 and includes upstream v9.17.0.
+
+- :bug: A Video Lease with an outside HLS source was served without checking the read username & password of a secure Lease or its expiration - anyone knowing the path of the Lease could watch it without the password, and after it expired. The playlist route now refuses an expired Lease and requires the read login when the Lease has one - Credit @beartester34 - BTY-2026-12-23-Secure-Lease-Outside-Source-No-Password
+- :bug: The `Authorization` header of a viewer is no longer forwarded to an outside HLS source
+- :white_check_mark: Add tests for the Lease read checks
+
+> [!NOTE]
+> TAK-NZ: the v9.17.0 and v9.18.0 fixes are ported by hand into `docker-container/`, which differs from upstream's layout. A lease whose HLS source is on a private, loopback or link-local address is now refused with a 403, and a lease proxy that names the local MediaMTX output with a 400. Check for such leases before deploying.
+
 - :rocket: `Test CDK code` also runs when a draft pull request is marked ready for review. It skips drafts, and `build-test` is a required check that a skipped job satisfies, so a pull request opened as a draft could be merged without the CDK tests having run unless a commit was pushed after it was marked ready. The `pull_request` trigger now lists `ready_for_review`.
 - :pencil2: Remove `DEMO_TEST_DURATION`, which no longer exists, from `docs/AWS_GITHUB_SETUP.md`, and reword the notes on the change-set check, the override and the emergency path in section 5 and the changelog entries for the Demo Deployment change
 - :rocket: Replace the Demo Testing Pipeline with a plain Demo Deployment. Demo stays on the `dev-test` profile and is no longer switched to the prod profile and back on every push to main. Removes the revert step, the instance type and task size overrides that the prod window needed, the `DEMO_TEST_DURATION` wait and the placeholder test
@@ -35,9 +49,15 @@
 > The timer only exists on instances launched with this user data. After deploying, replace the media instance once (terminate it and the Auto Scaling group launches a new one; publishers reconnect), or associate the address by hand: `aws ec2 associate-address --instance-id <id> --allocation-id <eipalloc> --allow-reassociation`.
 
 #### Upgrade the CDK
-- :arrow_up: Upgrade `aws-cdk-lib` to 2.279.0 and `aws-cdk` to 2.1151.0. The new `aws-cdk-lib` bundles minimatch 11.0.12, which clears GHSA-3924-r96c-gp9w, so `npm audit` reports no findings in the root and `docker-container` packages
+- :arrow_up: Upgrade `aws-cdk-lib` to 2.279.0 and `aws-cdk` to 2.1152.0. The new `aws-cdk-lib` bundles minimatch 11.0.12, which clears GHSA-3924-r96c-gp9w, so `npm audit` reports no findings in the root and `docker-container` packages
 - :rocket: Remove `.npmrc`. It only lowered the audit level to `critical` while that finding was open
 - :arrow_up: Require Node.js 26.15.1 or later. `engines` in both `package.json` files, the CI jobs (`setup-cdk` action and `cdk-test.yml`, which ran Node 22) and the `docker/media-infra` image (`node:26.15.1-alpine` instead of the floating `node:26-alpine`) now agree. MediaMTX stays at 1.22.1, which is the latest release
+
+### v9.17.0 - 2026-12-24
+
+- :bug: The HLS proxy refuses playlist, segment and redirect addresses on internal networks, and no longer lets a remote playlist name the local MediaMTX output (BTY-2026-06-06-Media-Server-HLS-Segment-SSRF)
+- :white_check_mark: Add tests for the HLS proxy address checks
+- :arrow_up: Add `@tak-ps/node-safeurl`
 
 ### v9.16.0 - 2026-12-05
 

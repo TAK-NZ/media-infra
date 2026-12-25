@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getUpstreamErrorDetail } from '../routes/hls.js';
+import { getManifestRequestHeaders, getProxyRequestHeaders, getUpstreamErrorDetail } from '../routes/hls.js';
 
 test('getUpstreamErrorDetail', async (t) => {
     await t.test('returns the reason from a MediaMTX error body', () => {
@@ -38,5 +38,46 @@ test('getUpstreamErrorDetail', async (t) => {
     await t.test('limits the length of the reason', () => {
         assert.equal(getUpstreamErrorDetail('x'.repeat(2000))?.length, 512);
         assert.equal(getUpstreamErrorDetail(JSON.stringify({ error: 'y'.repeat(2000) }))?.length, 512);
+    });
+});
+
+test('getProxyRequestHeaders', async (t) => {
+    const local = 'http://localhost:8888/stream/index.m3u8';
+    const outside = 'https://camera.example.com/live/index.m3u8';
+
+    await t.test('forwards authorization and range to the local MediaMTX output', () => {
+        assert.deepEqual(getProxyRequestHeaders({
+            authorization: 'Basic cmVhZDpwYXNz',
+            range: 'bytes=0-1023',
+            cookie: 'ignored=true'
+        }, local), {
+            authorization: 'Basic cmVhZDpwYXNz',
+            range: 'bytes=0-1023'
+        });
+    });
+
+    await t.test('does not forward authorization to an outside source', () => {
+        assert.deepEqual(getProxyRequestHeaders({
+            authorization: 'Basic cmVhZDpwYXNz',
+            range: 'bytes=0-1023'
+        }, outside), {
+            range: 'bytes=0-1023'
+        });
+    });
+
+    await t.test('manifest requests drop authorization for an outside source and validators everywhere', () => {
+        const headers = {
+            authorization: 'Bearer token',
+            'if-none-match': 'W/"playlist-etag"',
+            accept: 'application/vnd.apple.mpegurl'
+        };
+
+        assert.deepEqual(getManifestRequestHeaders(headers, outside), {
+            accept: 'application/vnd.apple.mpegurl'
+        });
+        assert.deepEqual(getManifestRequestHeaders(headers, local), {
+            authorization: 'Bearer token',
+            accept: 'application/vnd.apple.mpegurl'
+        });
     });
 });

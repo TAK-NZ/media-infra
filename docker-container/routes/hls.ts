@@ -14,6 +14,8 @@ import { getCloudTAKPath } from '../lib/persist.js';
 import { Manifest } from '../lib/manifest.js';
 import Err from '@openaddresses/batch-error';
 import { isHLSPath } from '../lib/payload.js';
+import { upstreamFetch, isLocalUpstream, LOCAL_HLS_ORIGIN } from '../lib/upstream.js';
+import { assertLeaseReadable } from '../lib/lease-auth.js';
 
 const REQUEST_HEADER_ALLOWLIST = ['authorization', 'user-agent', 'accept', 'accept-language', 'accept-encoding', 'range', 'if-range', 'if-none-match', 'if-modified-since'];
 
@@ -84,10 +86,16 @@ export function getUpstreamRequestMethod(method: string): 'GET' | 'HEAD' {
 
 export function getPlaylistUpstreamUrl(stream: string, proxy: string | null | undefined): URL {
     if (proxy && isHLSPath(proxy)) {
-        return new URL(proxy);
+        const url = new URL(proxy);
+
+        if (isLocalUpstream(url)) {
+            throw new Err(400, null, 'Proxy address is not permitted');
+        }
+
+        return url;
     }
 
-    return new URL(`http://localhost:8888/${stream}/index.m3u8`);
+    return new URL(`${LOCAL_HLS_ORIGIN}/${stream}/index.m3u8`);
 }
 
 type AbortAwareEmitter = {
@@ -113,19 +121,26 @@ type AbortAwareEmitter = {
 const CONDITIONAL_REQUEST_HEADERS = ['if-none-match', 'if-modified-since', 'if-range'];
 
 export function getManifestRequestHeaders(
-    headers: Record<string, string | string[] | undefined>
+    headers: Record<string, string | string[] | undefined>,
+    url: string | URL
 ): Record<string, string> {
-    const forwarded = getProxyRequestHeaders(headers);
+    const forwarded = getProxyRequestHeaders(headers, url);
     for (const header of CONDITIONAL_REQUEST_HEADERS) {
         delete forwarded[header];
     }
     return forwarded;
 }
 
-export function getProxyRequestHeaders(headers: Record<string, string | string[] | undefined>): Record<string, string> {
+export function getProxyRequestHeaders(
+    headers: Record<string, string | string[] | undefined>,
+    url: string | URL
+): Record<string, string> {
     const forwardedHeaders: Record<string, string> = {};
-
+    const local = isLocalUpstream(url);
     for (const header of REQUEST_HEADER_ALLOWLIST) {
+        // The viewer's credentials are for this service, not for an outside source
+        if (header === 'authorization' && !local) continue;
+
         const value = headers[header];
         if (typeof value === 'string') {
             forwardedHeaders[header] = value;
@@ -266,10 +281,10 @@ export default async function router(schema: Schema, config: Config) {
                     return res.status(404).json({ error: 'Resource not found or expired' });
                 }
 
-                const headers = getManifestRequestHeaders(req.headers);
+                const headers = getManifestRequestHeaders(req.headers, realUrl);
                 const method = getUpstreamRequestMethod(req.method);
 
-                const resPlaylist = await fetch(realUrl, {
+                const resPlaylist = await upstreamFetch(realUrl, {
                     method,
                     headers
                 });
@@ -291,12 +306,13 @@ export default async function router(schema: Schema, config: Config) {
                 sendManifest(res, newM3U8);
             } else {
                 const cloudtakPath = await getCloudTAKPath(config, req.params.stream);
+                assertLeaseReadable(cloudtakPath, req.headers.authorization);
                 const url = getPlaylistUpstreamUrl(req.params.stream, cloudtakPath.proxy);
 
-                const headers = getManifestRequestHeaders(req.headers);
+                const headers = getManifestRequestHeaders(req.headers, url);
                 const method = getUpstreamRequestMethod(req.method);
 
-                const resPlaylist = await fetch(url, {
+                const resPlaylist = await upstreamFetch(url, {
                     method,
                     headers
                 });
@@ -348,10 +364,10 @@ export default async function router(schema: Schema, config: Config) {
                 return res.status(404).json({ error: 'Resource not found or expired' });
             }
 
-            const headers = getProxyRequestHeaders(req.headers);
+            const headers = getProxyRequestHeaders(req.headers, realUrl);
             const method = getUpstreamRequestMethod(req.method);
 
-            const segmentResp = await fetch(realUrl, { method, headers, signal });
+            const segmentResp = await upstreamFetch(realUrl, { method, headers, signal });
 
             res.status(segmentResp.status);
 

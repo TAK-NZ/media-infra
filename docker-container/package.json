@@ -1,6 +1,6 @@
 {
   "name": "mediamtx-persist",
-  "version": "9.16.0",
+  "version": "9.18.0",
   "description": "MediaMTX configuration persistence and API server for TAK.NZ",
   "type": "module",
   "main": "dist/index.js",
@@ -17,6 +17,7 @@
     "@openaddresses/batch-error": "^2.13.1",
     "@openaddresses/batch-schema": "^10.27.0",
     "@sinclair/typebox": "^0.34.52",
+    "@tak-ps/node-safeurl": "^1.11.0",
     "cors": "^2.8.5",
     "express": "^5.0.0",
     "jsonwebtoken": "^9.0.3",

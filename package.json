@@ -1,6 +1,6 @@
 {
   "name": "@tak-nz/media-infra",
-  "version": "9.16.0",
+  "version": "9.18.0",
   "description": "Media infrastructure for TAK-NZ project using AWS CDK",
   "private": true,
   "scripts": {
@@ -42,7 +42,7 @@
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.11",
-    "aws-cdk": "^2.1151.0",
+    "aws-cdk": "^2.1152.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
