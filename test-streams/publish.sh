@@ -86,6 +86,16 @@ Run: TS_AUDIO=${TS_AUDIO:-silent} ./fetch.sh $id $PROFILE"
     ASSETS+=("$asset")
 done
 
+# ffmpeg leaves data streams out unless told otherwise, and MPEG-TS is where a
+# UAS puts its KLV (MISB 0601) telemetry. Only that stream is asked for: another
+# data track, such as the timecode of a camera file, holds the video back.
+SRT_OUT=(-f mpegts)
+KLV_STREAM="$(ffprobe -v error -select_streams d -show_entries stream=index,codec_name -of csv=p=0 "${ASSETS[0]}" 2>/dev/null \
+    | awk -F, '$2 == "klv" && !found { print $1; found = 1 }')"
+if [ -n "$KLV_STREAM" ]; then
+    SRT_OUT=(-map 0:v -map '0:a?' -map "0:$KLV_STREAM" -f mpegts)
+fi
+
 # A full URL wins over --protocol: it already says which protocol to use, and
 # silently overriding the URL the caller typed would be surprising.
 if [ -n "${TS_URL:-}" ]; then
@@ -93,14 +103,14 @@ if [ -n "${TS_URL:-}" ]; then
     PROTOCOL="${TS_SCHEME:-$PROTOCOL}"
     case "$PROTOCOL" in
         rtmp|rtmps) OUTFMT=(-f flv) ;;
-        srt)        OUTFMT=(-f mpegts) ;;
+        srt)        OUTFMT=("${SRT_OUT[@]}") ;;
         rtsp|rtsps) OUTFMT=(-f rtsp -rtsp_transport tcp) ;;
         *)          die "Unsupported scheme in feed URL: $PROTOCOL" ;;
     esac
 else
     case "$PROTOCOL" in
         rtmp) TARGET="rtmp://$TS_HOST:1935/$TS_STREAM"; OUTFMT=(-f flv) ;;
-        srt)  TARGET="srt://$TS_HOST:8890?streamid=publish:$TS_STREAM"; OUTFMT=(-f mpegts) ;;
+        srt)  TARGET="srt://$TS_HOST:8890?streamid=publish:$TS_STREAM"; OUTFMT=("${SRT_OUT[@]}") ;;
         rtsp) TARGET="rtsp://$TS_HOST:8554/$TS_STREAM"; OUTFMT=(-f rtsp -rtsp_transport tcp) ;;
         *)    die "Unsupported protocol: $PROTOCOL (expected rtmp, srt or rtsp)" ;;
     esac

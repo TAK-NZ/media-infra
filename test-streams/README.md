@@ -194,12 +194,30 @@ surprising.
 
 ```bash
 ./publish.sh rtmp://media.demo.tak.nz:1935/<uuid> --all-drone
-./publish.sh 'srt://media.demo.tak.nz:8890?streamid=publish:<uuid>'
+./publish.sh 'srt://media.demo.tak.nz:8890?streamid=publish:<uuid>&passphrase=<passphrase>'
 ./verify.sh  https://media.demo.tak.nz:8889/<uuid>
 ```
 
 `--host` still works for the bare-UUID form. Quote SRT URLs: the `?` and `&` are
 shell metacharacters.
+
+A deployed media server rejects SRT without the path's passphrase. Copy the
+whole SRT publish URL from the Video Lease in CloudTAK and pass it as the
+target. The bare-UUID form with `--protocol srt` builds a URL without one.
+
+### Video with KLV telemetry
+
+A `.ts` file which carries KLV (MISB 0601) telemetry plays with its telemetry
+over SRT only: RTMP cannot carry it, and ffmpeg cannot send it over RTSP.
+
+```bash
+./publish.sh 'srt://media.demo.tak.nz:8890?streamid=publish:<uuid>&passphrase=<passphrase>' media/<file>.klv.ts
+```
+
+The telemetry has to be stored as synchronous KLV (MPEG-TS stream type `0x15`).
+From an asynchronous stream (`0x06`) ffmpeg silently drops the first 5 bytes of
+every packet, and no player can read what is left.
+Publish such a file on its own rather than in a playlist with other files.
 
 Ingest defaults to RTMP on port 1935 because that is what DJI aircraft actually
 use. Per DJI's SDK documentation, MSDK v5 supports RTMP (not RTMPS), GB28181,
