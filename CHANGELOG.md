@@ -21,6 +21,9 @@
 - :bug: Adding an outside RTSP, RTSPS, RTMP or SRT stream failed with `'srtPublishPassphrase' can only be used when source is 'publisher'`. A path that pulls from a source now has no SRT publish passphrase. SRT reads of it still need the read passphrase
 - :bug: A path MediaMTX refused stopped the path sync at that point, so later Leases got no path and old paths were not removed. Each path is now synced on its own
 
+#### Local build with fetched test video
+- :bug: `npm run build` crashed with `Cannot create a string longer than 0x1fffffe8 characters` when `test-streams/media` held MPEG-TS video. The files end in `.ts`, so `tsc` compiled them as TypeScript. It now compiles only `bin`, `lib` and `test`
+
 ### v9.18.0 - 2026-12-24
 
 > [!NOTE]
