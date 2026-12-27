@@ -41,11 +41,7 @@ jobs:
       - name: Extract Image Tags
         id: images
         run: |
-          VERSION=$(jq -r '.context."prod".mediamtx.version' cdk.json)
-          REVISION=$(jq -r '.context."prod".mediamtx.buildRevision' cdk.json)
-          
-          MEDIAMTX_TAG="mediamtx-${VERSION}-r${REVISION}"
-          
+          MEDIAMTX_TAG=$(./scripts/github/mediamtx-image-tag.sh prod)
           echo "mediamtx-tag=$MEDIAMTX_TAG" >> $GITHUB_OUTPUT
 
       - name: Synthesize Production Template

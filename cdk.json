@@ -48,7 +48,7 @@
       },
       "mediamtx": {
         "version": "1.22.1",
-        "buildRevision": 2
+        "buildRevision": 3
       }
     },
     "prod": {
@@ -82,7 +82,7 @@
       },
       "mediamtx": {
         "version": "1.22.1",
-        "buildRevision": 2
+        "buildRevision": 3
       }
     },
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,

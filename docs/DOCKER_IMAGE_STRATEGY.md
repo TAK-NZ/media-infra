@@ -55,7 +55,12 @@ npm run deploy:dev -- \
 The stack uses ECR repositories from BaseInfra:
 
 - **MediaMTX Server**: Uses `ECR_ARTIFACTS_REPO` from BaseInfra
-  - MediaMTX: `${ECR_REPO}:mediamtx-${SHA}`
+  - MediaMTX: `${ECR_REPO}:mediamtx-<version>-r<buildRevision>-<hash>`
+
+The GitHub workflows take the tag from `scripts/github/mediamtx-image-tag.sh`. The hash covers the
+committed files in `docker/`, `docker-container/` and `.dockerignore`, so a change to the container
+gets a new tag and is built. A build is skipped when the tag already exists. Raise `buildRevision`
+to rebuild without a change to those files, for example to pick up a newer base image.
 - **Repository Names**: Dynamically retrieved from BaseInfra stack exports
 
 ## MediaMTX Integration

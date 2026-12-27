@@ -57,9 +57,7 @@ jobs:
       - name: Extract Image Tags
         id: images
         run: |
-          VERSION=$(jq -r '.context."dev-test".mediamtx.version' cdk.json)
-          REVISION=$(jq -r '.context."dev-test".mediamtx.buildRevision' cdk.json)
-          MEDIAMTX_TAG="mediamtx-${VERSION}-r${REVISION}"
+          MEDIAMTX_TAG=$(./scripts/github/mediamtx-image-tag.sh dev-test)
           echo "cdk-context=--context usePreBuiltImages=true --context mediamtxImageTag=$MEDIAMTX_TAG" >> $GITHUB_OUTPUT
       - name: Validate CDK Synthesis
         run: npm run cdk synth -- $CDK_CONTEXT ${{ steps.images.outputs.cdk-context }}
