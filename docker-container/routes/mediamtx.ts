@@ -3,13 +3,12 @@ import NodeCache from 'node-cache';
 import Auth, { AuthResourceAccess, managementToken } from '../lib/auth.js';
 import type { Config } from '../lib/config.js';
 import Schema from '@openaddresses/batch-schema';
-import { isHLSPath } from '../lib/payload.js'
+import { isHLSPath, patchSettings, srtSettings } from '../lib/payload.js'
 import { getCloudTAKPath } from '../lib/persist.js';
 import proxy from '../lib/proxy.js';
 import Err from '@openaddresses/batch-error';
 import { authenticateMediaMTXRequest, MEDIA_MTX_AUTH_CACHE_TTL_SECONDS } from '../lib/mediamtx-auth.js';
 import { MediaMTXAuthRequest, StandardResponse } from '../lib/types.js';
-import { srtPassphrase } from '../lib/srt-passphrase.js';
 
 export default async function router(schema: Schema, config: Config) {
     const authCache = new NodeCache({
@@ -159,8 +158,7 @@ export default async function router(schema: Schema, config: Config) {
                         source: req.body.source ? req.body.source : undefined,
                         sourceOnDemand: req.body.source ? true : undefined,
                         record: req.body.record,
-                        srtReadPassphrase: srtPassphrase(config.SigningSecret, req.body.name),
-                        srtPublishPassphrase: srtPassphrase(config.SigningSecret, req.body.name),
+                        ...srtSettings(req.body.name, req.body.source, config.SigningSecret),
                         recordPath: '/opt/mediamtx/recordings/%path/%Y-%m-%d_%H-%M-%S-%f',
                         recordFormat: 'fmp4',
                         recordPartDuration: '1s',
@@ -209,11 +207,8 @@ export default async function router(schema: Schema, config: Config) {
                     },
                     body: {
                         name: req.body.name,
-                        source: req.body.source ? req.body.source : undefined,
-                        sourceOnDemand: req.body.source ? true : undefined,
                         record: req.body.record,
-                        srtReadPassphrase: srtPassphrase(config.SigningSecret, req.params.path),
-                        srtPublishPassphrase: srtPassphrase(config.SigningSecret, req.params.path),
+                        ...patchSettings(req.params.path, req.body.source, config.SigningSecret),
                         recordPath: '/opt/mediamtx/recordings/%path/%Y-%m-%d_%H-%M-%S-%f',
                         recordFormat: 'fmp4',
                         recordPartDuration: '1s',

@@ -166,7 +166,7 @@ service, which avoids the ECS limit of five target groups per service.
 #### 3. SRT/SRTS (Secure Reliable Transport)
 - **Port**: 8890
 - **Use Case**: Low-latency streaming with error correction
-- **Security**: Encrypted with a per-lease passphrase (`srtReadPassphrase` and `srtPublishPassphrase` in the path config, derived from the signing secret in `lib/srt-passphrase.ts`; CloudTAK adds `&passphrase=` to the SRT URL it hands out), plus CloudTAK authentication
+- **Security**: Encrypted with a per-lease passphrase (`srtReadPassphrase` in the path config, plus `srtPublishPassphrase` on paths that take a publisher, derived from the signing secret in `lib/srt-passphrase.ts`; CloudTAK adds `&passphrase=` to the SRT URL it hands out), plus CloudTAK authentication
 - **Features**: Adaptive bitrate, packet recovery
 
 #### 4. HLS (HTTP Live Streaming)
