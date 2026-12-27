@@ -12,6 +12,11 @@
 
 ### Pending Release
 
+#### Test streams keep KLV telemetry
+
+- :bug: `test-streams/publish.sh` dropped the KLV telemetry of an MPEG-TS file when publishing over SRT, so the video played with no position data
+- :pencil2: The test streams README explains how to publish a video with telemetry, and that SRT needs the passphrase of the path
+
 ### v9.18.0 - 2026-12-24
 
 > [!NOTE]
