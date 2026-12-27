@@ -17,6 +17,10 @@
 - :bug: `test-streams/publish.sh` dropped the KLV telemetry of an MPEG-TS file when publishing over SRT, so the video played with no position data
 - :pencil2: The test streams README explains how to publish a video with telemetry, and that SRT needs the passphrase of the path
 
+#### External video sources
+- :bug: Adding an outside RTSP, RTSPS, RTMP or SRT stream failed with `'srtPublishPassphrase' can only be used when source is 'publisher'`. A path that pulls from a source now has no SRT publish passphrase. SRT reads of it still need the read passphrase
+- :bug: A path MediaMTX refused stopped the path sync at that point, so later Leases got no path and old paths were not removed. Each path is now synced on its own
+
 ### v9.18.0 - 2026-12-24
 
 > [!NOTE]

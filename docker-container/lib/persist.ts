@@ -32,6 +32,7 @@ export async function syncPaths(config: Config): Promise<void> {
 
     const existing = await listMediaMTXPathsMap(config);
 
+    // Each path is handled on its own: one the Media Server refuses must not stop the others
     for (const path of paths.values()) {
         const exists = existing.get(path.path);
 
@@ -41,16 +42,25 @@ export async function syncPaths(config: Config): Promise<void> {
         }
 
         const payload = createPayload(path, config.SigningSecret);
-        if (!exists) {
-            await createMediaMTXPath(config, payload);
-        } else if (pathNeedsUpdate(exists, payload)) {
-            await updateMediaMTXPath(config, payload);
+
+        try {
+            if (!exists) {
+                await createMediaMTXPath(config, payload);
+            } else if (pathNeedsUpdate(exists, payload)) {
+                await updateMediaMTXPath(config, payload);
+            }
+        } catch (err) {
+            console.error(`Failed to sync path ${path.path}:`, err instanceof Error ? err.message : err);
         }
     }
 
     for (const exist of existing.keys()) {
         if (!paths.has(exist)) {
-            await removeMediaMTXPath(config, exist);
+            try {
+                await removeMediaMTXPath(config, exist);
+            } catch (err) {
+                console.error(`Failed to remove path ${exist}:`, err instanceof Error ? err.message : err);
+            }
         }
     }
 }
