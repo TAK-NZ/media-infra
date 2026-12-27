@@ -24,6 +24,13 @@
 #### Local build with fetched test video
 - :bug: `npm run build` crashed with `Cannot create a string longer than 0x1fffffe8 characters` when `test-streams/media` held MPEG-TS video. The files end in `.ts`, so `tsc` compiled them as TypeScript. It now compiles only `bin`, `lib` and `test`
 
+#### Container changes reach the deployment
+- :bug: A change to the media container was not deployed unless `buildRevision` changed: the image tag stayed the same, so the build was skipped and the old image kept running behind a successful deployment. The image tag now includes a hash of `docker/`, `docker-container/` and `.dockerignore`
+- :rocket: `buildRevision` is now 3. The first deployment with it rebuilds the image with all container changes since 2026-12-05, including SRT passphrases and the HLS proxy fixes of v9.18.0
+
+> [!IMPORTANT]
+> A publisher or reader that connects over SRT without the passphrase is rejected from that deployment on. Use the SRT URL of the Video Lease in CloudTAK.
+
 ### v9.18.0 - 2026-12-24
 
 > [!NOTE]

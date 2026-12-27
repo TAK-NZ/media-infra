@@ -62,13 +62,11 @@ jobs:
           ECR_REPO_URI="${{ secrets.DEMO_AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.DEMO_AWS_REGION }}.amazonaws.com/${ECR_REPO_NAME}"
           
           VERSION=$(jq -r '.context."dev-test".mediamtx.version' cdk.json)
-          REVISION=$(jq -r '.context."dev-test".mediamtx.buildRevision' cdk.json)
           
+          MEDIAMTX_TAG=$(./scripts/github/mediamtx-image-tag.sh dev-test)
           if [[ "${{ github.event.inputs.force_rebuild }}" == "true" ]]; then
             TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-            MEDIAMTX_TAG="mediamtx-${VERSION}-r${REVISION}-${TIMESTAMP}"
-          else
-            MEDIAMTX_TAG="mediamtx-${VERSION}-r${REVISION}"
+            MEDIAMTX_TAG="${MEDIAMTX_TAG}-${TIMESTAMP}"
           fi
           
           echo "ecr-repo-uri=$ECR_REPO_URI" >> $GITHUB_OUTPUT
