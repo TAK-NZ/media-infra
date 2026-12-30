@@ -64,7 +64,7 @@ export class MediaEcsService extends Construct {
       assumedBy: new iam.ServicePrincipal('ecs-tasks.amazonaws.com'),
     });
 
-    taskRole.addToPolicy(new iam.PolicyStatement({
+    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: [
         'elasticfilesystem:ClientMount',
@@ -234,7 +234,7 @@ export class MediaEcsService extends Construct {
         iam.ManagedPolicy.fromAwsManagedPolicyName('AmazonSSMManagedInstanceCore')
       );
 
-      taskRole.addToPolicy(new iam.PolicyStatement({
+      taskRole.addToPrincipalPolicy(new iam.PolicyStatement({
         effect: iam.Effect.ALLOW,
         actions: [
           'ssmmessages:CreateControlChannel',

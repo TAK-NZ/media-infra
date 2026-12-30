@@ -103,6 +103,13 @@ describe('cluster drain wiring', () => {
     expect(dependsOn(services[0])).toContain(drainId);
   });
 
+  test('every Lambda function in the stack runs on Node.js 26 or Python 3.15', () => {
+    const runtimes = Object.values(template.findResources('AWS::Lambda::Function'))
+      .map((fn) => fn.Properties.Runtime as string)
+      .sort();
+    expect(runtimes).toEqual([...Array(5).fill('nodejs26.x'), 'python3.15']);
+  });
+
   test('the handlers get only the permissions they need', () => {
     template.hasResourceProperties('AWS::IAM::Policy', {
       PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({ Action: 'autoscaling:UpdateAutoScalingGroup' })]) },

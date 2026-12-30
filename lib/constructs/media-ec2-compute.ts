@@ -6,6 +6,7 @@ import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as autoscaling from 'aws-cdk-lib/aws-autoscaling';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { Construct } from 'constructs';
 import { ContextEnvironmentConfig } from '../stack-config';
 import { MediaClusterDrain } from './media-cluster-drain';
@@ -69,7 +70,7 @@ export class MediaEc2Compute extends Construct {
       ],
     });
 
-    instanceRole.addToPolicy(new iam.PolicyStatement({
+    instanceRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: [
         'ec2:AssociateAddress',
@@ -140,6 +141,11 @@ export class MediaEc2Compute extends Construct {
     });
 
     this.cluster.addAsgCapacityProvider(this.capacityProvider);
+
+    // addAsgCapacityProvider creates a drain hook Lambda on an older Python runtime and has no property to
+    // choose another. findChild fails the synth if CDK ever moves or renames the function.
+    const drainHookFunction = this.autoScalingGroup.node.findChild('DrainECSHook').node.findChild('Function');
+    (drainHookFunction.node.defaultChild as lambda.CfnFunction).runtime = lambda.Runtime.PYTHON_3_15.name;
 
     // Scales the group to zero on stack deletion; without it the capacity provider cannot be removed.
     this.clusterDrain = new MediaClusterDrain(this, 'ClusterDrain', {

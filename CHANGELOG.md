@@ -12,6 +12,18 @@
 
 ### Pending Release
 
+#### Lambda runtime
+
+- :arrow_up: The two Lambda functions that empty the media cluster on stack deletion now run on Node.js 26.x instead of 22.x
+- :arrow_up: `aws-cdk-lib` 2.280.0, which moves the three provider framework functions CDK creates for them from Node.js 24.x to 26.x
+- :arrow_up: The Lambda function that drains ECS tasks before an instance is terminated now runs on Python 3.15 instead of 3.13
+
+#### Dependencies
+
+- :arrow_up: `aws-cdk` CLI 2.1153.0
+- :arrow_up: `minimatch` 11.0.31 in the development tools of both packages (GHSA-p9q2-3w37-w9wr)
+- :rocket: A root `.npmrc` sets `audit-level=critical`. `npm audit` still reports the copy of `minimatch` bundled inside `aws-cdk-lib` 2.280.0, which only a new CDK release can replace
+
 #### Test streams keep KLV telemetry
 
 - :bug: `test-streams/publish.sh` dropped the KLV telemetry of an MPEG-TS file when publishing over SRT, so the video played with no position data
