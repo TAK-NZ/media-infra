@@ -30,7 +30,7 @@ export class MediaClusterDrain extends Construct {
     super(scope, id);
 
     const code = lambda.Code.fromAsset(path.join(__dirname, 'assets', 'cluster-drain'));
-    const runtime = lambda.Runtime.NODEJS_22_X;
+    const runtime = lambda.Runtime.NODEJS_26_X;
 
     const onEventHandler = new lambda.Function(this, 'OnEvent', {
       runtime,

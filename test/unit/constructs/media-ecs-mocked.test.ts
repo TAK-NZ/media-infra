@@ -11,7 +11,7 @@ jest.mock('aws-cdk-lib/aws-ecs', () => ({
     },
     executionRole: {
       addToPrincipalOrResource: jest.fn(),
-      addToPolicy: jest.fn()
+      addToPrincipalPolicy: jest.fn()
     }
   })),
   Ec2Service: jest.fn().mockImplementation(() => ({
@@ -30,7 +30,7 @@ jest.mock('aws-cdk-lib/aws-logs', () => ({
 
 jest.mock('aws-cdk-lib/aws-iam', () => ({
   Role: jest.fn().mockImplementation(() => ({
-    addToPolicy: jest.fn(),
+    addToPrincipalPolicy: jest.fn(),
     addManagedPolicy: jest.fn()
   })),
   ServicePrincipal: jest.fn(),
