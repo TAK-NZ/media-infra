@@ -5,10 +5,11 @@ import { fetch } from 'undici';
 import { CloudTAKRemotePath, CloudTAKRemotePaths, Path } from './types.js';
 import { createPayload, isHLSPath, pathNeedsUpdate } from './payload.js';
 import type { Static } from '@sinclair/typebox';
-import cron from 'node-cron';
+import { schedule as cronSchedule } from 'node-cron';
+import { syncSourceAllow } from './source-allow.js';
 
 export async function schedule(config: Config) {
-    cron.schedule('0,10,20,30,40,50 * * * * *', async () => {
+    cronSchedule('0,10,20,30,40,50 * * * * *', async () => {
         try {
             await sync(config);
         } catch (err) {
@@ -21,6 +22,7 @@ export async function schedule(config: Config) {
  * Perform a single sync operation
  */
 export async function sync(config: Config) {
+    await syncSourceAllow(config);
     await syncPaths(config);
 }
 
@@ -157,7 +159,7 @@ export async function getCloudTAKPath(config: Config, path: string): Promise<Sta
     const res = await fetch(url, {
         method: 'GET',
         headers: {
-            Authorization: `Bearer etl.${jwt.sign({ access: 'lease', id: 'any', internal: true }, String(config.SigningSecret))}`
+            Authorization: `Bearer etl.${jwt.sign({ access: 'lease', id: 'any', internal: true }, config.SigningSecret)}`
         }
     });
 
