@@ -3,7 +3,7 @@ import { CloudTAKRemotePath, Path } from './types.js';
 import { srtPassphrase } from './srt-passphrase.js';
 export function isHLSPath(source: string | null | undefined): boolean {
     if (!source) return false;
-    return source.startsWith('http');
+    return /^https?:/i.test(source);
 }
 /**
  * SRT settings of a lease's path. Reading needs the lease's passphrase, and so does publishing,

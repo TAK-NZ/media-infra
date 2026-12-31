@@ -31,6 +31,20 @@ export function managementToken(token: string): string {
     )
 }
 
+export function leaseToken(token: string): string {
+    return jwt.sign(
+        {
+            access: AuthResourceAccess.LEASE,
+            id: 'any',
+            internal: true
+        },
+        token,
+        {
+            expiresIn: 120
+        }
+    )
+}
+
 function castResourceAccessEnum(str: string): AuthResourceAccess | undefined {
   const value = AuthResourceAccess[str.toUpperCase() as keyof typeof AuthResourceAccess];
   return value;
@@ -68,19 +82,19 @@ export default class Auth {
             resources?: Array<AuthResourceAccepted>;
         } = {}
     ): Promise<AuthResource> {
-        if (!opts.token) opts.token = false;
-        if (!opts.resources) opts.resources = [];
-        if (!opts.anyResources) opts.anyResources = false;
+        opts.token ??= false;
+        opts.resources ??= [];
+        opts.anyResources ??= false;
 
         const auth = await auth_request(config, req, { token: opts.token });
 
-        if (!auth || !auth.access) {
+        if (!auth.access) {
             throw new Err(403, null, 'Authentication Required');
         }
 
-        if (opts.anyResources && opts.resources.length) {
+        if (opts.anyResources && opts.resources.length > 0) {
             throw new Err(403, null, 'Server cannot specify defined resource access and any resource access together');
-        } else if (!opts.anyResources && !opts.resources.length) {
+        } else if (!opts.anyResources && opts.resources.length === 0) {
             throw new Err(403, null, 'Resource token cannot access resource');
         }
 
@@ -89,11 +103,11 @@ export default class Auth {
         }
 
         if (!opts.anyResources && !opts.resources.some((r) => {
-            if (r.id) {
+            if (r.id !== undefined && r.id !== '' && r.id !== 0) {
                 return r.access === auth.access && r.id === auth.id;
-            } else {
-                return r.access === auth.access;
             }
+
+            return r.access === auth.access;
         })) {
             throw new Err(403, null, 'Resource token cannot access this resource');
         }
@@ -110,7 +124,7 @@ async function auth_request(
     }
 ): Promise<AuthResource> {
     try {
-        if (req.headers && req.header('authorization')) {
+        if (req.header('authorization')) {
             const authorization = (req.header('authorization') || '').split(' ');
 
             if (authorization[0].toLowerCase() !== 'bearer') {
@@ -122,7 +136,9 @@ async function auth_request(
             }
 
             return await tokenParser(config, authorization[1], config.SigningSecret);
-        } else if (
+        }
+
+        if (
             opts
             && opts.token
             && typeof req.query === 'object'
@@ -131,9 +147,9 @@ async function auth_request(
             && typeof req.query.token === 'string'
         ) {
             return await tokenParser(config, req.query.token, config.SigningSecret);
-        } else {
-            throw new Err(401, null, 'No Auth Present')
         }
+
+        throw new Err(401, null, 'No Auth Present')
     } catch (err) {
         if (err instanceof Error && err.name === 'PublicError') {
             throw err;
@@ -152,12 +168,18 @@ export async function tokenParser(
 
     const decoded = jwt.verify(token, secret);
     if (typeof decoded === 'string') throw new Err(400, null, 'Decoded JWT Should be Object');
-    if (!decoded.access || typeof decoded.access !== 'string') throw new Err(401, null, 'Invalid Token');
-    if (!decoded.internal || typeof decoded.internal !== 'boolean') decoded.internal = false;
-    if (!decoded.internal && !decoded.id) throw new Err(401, null, 'Invalid Token');
 
-    const access = castResourceAccessEnum(decoded.access);
-    if (!access) throw new Err(400, null, 'Invalid Resource Access Value');
+    const claims: Record<string, unknown> = decoded;
 
-    return new AuthResource(`etl.${token}`, access, decoded.id, decoded.internal);
+    if (typeof claims.access !== 'string' || claims.access === '') throw new Err(401, null, 'Invalid Token');
+
+    const internal = claims.internal === true;
+    const id = typeof claims.id === 'string' || typeof claims.id === 'number' ? claims.id : undefined;
+
+    if (!internal && (id === undefined || id === '' || id === 0)) throw new Err(401, null, 'Invalid Token');
+
+    const access = castResourceAccessEnum(claims.access);
+    if (access === undefined) throw new Err(400, null, 'Invalid Resource Access Value');
+
+    return new AuthResource(`etl.${token}`, access, id, internal);
 }

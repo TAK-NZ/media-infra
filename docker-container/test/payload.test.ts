@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPayload, patchSettings, pathNeedsUpdate } from '../lib/payload.js';
+import { createPayload, isHLSPath, patchSettings, pathNeedsUpdate } from '../lib/payload.js';
 import { srtPassphrase } from '../lib/srt-passphrase.js';
 const PATH = '754fe202-f273-44b5-b29c-d90ff75d569f';
 test('srtPassphrase', async (t) => {
@@ -15,6 +15,24 @@ test('srtPassphrase', async (t) => {
         assert.notEqual(srtPassphrase('secret', PATH), srtPassphrase('other-secret', PATH));
     });
 });
+test('isHLSPath', async (t) => {
+    await t.test('true for an http(s) source', () => {
+        assert.equal(isHLSPath('https://example.org/stream.m3u8'), true);
+        assert.equal(isHLSPath('HTTP://example.org/stream.m3u8'), true);
+        assert.equal(isHLSPath('Https://example.org/stream.m3u8'), true);
+    });
+
+    await t.test('false for a non-http source', () => {
+        assert.equal(isHLSPath('rtsp://example.org/stream'), false);
+        assert.equal(isHLSPath('RTSP://example.org/stream'), false);
+    });
+
+    await t.test('false for a missing source', () => {
+        assert.equal(isHLSPath(null), false);
+        assert.equal(isHLSPath(undefined), false);
+    });
+});
+
 test('createPayload', async (t) => {
     await t.test('sets the SRT passphrase for reading and publishing', () => {
         const payload = createPayload({ id: 1, path: PATH, recording: false, proxy: null }, 'secret');

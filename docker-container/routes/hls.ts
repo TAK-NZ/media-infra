@@ -8,14 +8,14 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import type { Config } from '../lib/config.js';
-import { verifySignedUrl } from '../lib/signing.js';
+import { verifySignedUrl, isPlaylistType } from '../lib/signing.js';
 import NodeCache from 'node-cache';
 import { getCloudTAKPath } from '../lib/persist.js';
 import { Manifest } from '../lib/manifest.js';
 import Err from '@openaddresses/batch-error';
 import { isHLSPath } from '../lib/payload.js';
-import { upstreamFetch, isLocalUpstream, LOCAL_HLS_ORIGIN } from '../lib/upstream.js';
-import { assertLeaseReadable } from '../lib/lease-auth.js';
+import { upstreamFetch, readLimitedText, isLocalUpstream, LOCAL_HLS_ORIGIN, PLAYLIST_TIMEOUT_MS } from '../lib/upstream.js';
+import { assertLeaseReadable, assertLeaseUnchanged, leaseReadKey } from '../lib/lease-auth.js';
 
 const REQUEST_HEADER_ALLOWLIST = ['authorization', 'user-agent', 'accept', 'accept-language', 'accept-encoding', 'range', 'if-range', 'if-none-match', 'if-modified-since'];
 
@@ -30,6 +30,20 @@ const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
     'upgrade',
     'set-cookie'
 ]);
+const OUTSIDE_RESPONSE_HEADERS = new Set([
+    'accept-ranges',
+    'age',
+    'cache-control',
+    'content-encoding',
+    'content-length',
+    'content-range',
+    'content-type',
+    'date',
+    'etag',
+    'expires',
+    'last-modified',
+    'vary'
+]);
 
 /**
  * Maps a resource hash back to its real upstream URL.
@@ -42,7 +56,7 @@ const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
  *
  * The default TTL only applies to entries written without one.
  */
-const cache = new NodeCache({ stdTTL: 600 });
+const cache = new NodeCache({ stdTTL: 600, useClones: false });
 
 /**
  * Send an HLS playlist with caching disabled.
@@ -144,7 +158,7 @@ export function getProxyRequestHeaders(
         const value = headers[header];
         if (typeof value === 'string') {
             forwardedHeaders[header] = value;
-        } else if (Array.isArray(value) && value.length) {
+        } else if (Array.isArray(value) && value.length > 0) {
             forwardedHeaders[header] = value.join(', ');
         }
     }
@@ -152,11 +166,16 @@ export function getProxyRequestHeaders(
     return forwardedHeaders;
 }
 
-export function getProxyResponseHeaders(headers: Headers): Array<[string, string]> {
+/**
+ * Headers of the local MediaMTX output are passed on, an outside source may only set the ones a player needs
+ */
+export function getProxyResponseHeaders(headers: Headers, url?: string | URL): Array<[string, string]> {
     const forwardedHeaders: Array<[string, string]> = [];
+    const local = url !== undefined && isLocalUpstream(url);
 
     for (const [header, value] of headers.entries()) {
         if (HOP_BY_HOP_RESPONSE_HEADERS.has(header.toLowerCase())) continue;
+        if (!local && !OUTSIDE_RESPONSE_HEADERS.has(header.toLowerCase())) continue;
         forwardedHeaders.push([header, value]);
     }
 
@@ -216,9 +235,9 @@ export function getUpstreamErrorDetail(body: string): string | null {
     if (!text) return null;
 
     try {
-        const parsed = JSON.parse(text);
+        const parsed: unknown = JSON.parse(text);
 
-        if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+        if (typeof parsed === 'object' && parsed !== null && 'error' in parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
             return parsed.error.trim().slice(0, 512);
         }
 
@@ -237,7 +256,7 @@ export function getUpstreamErrorDetail(body: string): string | null {
 async function throwPlaylistError(resPlaylist: Response): Promise<never> {
     let detail: string | null = null;
     try {
-        detail = getUpstreamErrorDetail(await resPlaylist.text());
+        detail = getUpstreamErrorDetail(await readLimitedText(resPlaylist));
     } catch {
         // Body unreadable - fall back to status text
     }
@@ -269,70 +288,56 @@ export default async function router(schema: Schema, config: Config) {
         }),
     }, async (req, res) => {
         try {
+            let upstream: string | URL;
+
+            const cloudtakPath = await getCloudTAKPath(config, req.params.stream);
+
             if (req.query.token) {
                 const decoded = verifySignedUrl(config.SigningSecret, req.params.stream, req.query.token);
 
-                if (!decoded || typeof decoded === 'boolean') {
+                if (decoded === false) {
                     throw new Err(403, null, 'Invalid or expired signed URL');
                 }
 
                 const realUrl = cache.get<string>(`${req.params.stream}-${decoded.hash}`);
                 if (!realUrl) {
-                    return res.status(404).json({ error: 'Resource not found or expired' });
-                }
-
-                const headers = getManifestRequestHeaders(req.headers, realUrl);
-                const method = getUpstreamRequestMethod(req.method);
-
-                const resPlaylist = await upstreamFetch(realUrl, {
-                    method,
-                    headers
-                });
-
-                if (!resPlaylist.ok) {
-                    await throwPlaylistError(resPlaylist);
-                }
-
-                res.status(resPlaylist.status);
-
-                if (req.method === 'HEAD') {
-                    sendManifestHead(res);
+                    res.status(404).json({ error: 'Resource not found or expired' });
                     return;
                 }
 
-                const m3u8Content = await resPlaylist.text();
-                const newM3U8 = Manifest.rewrite(m3u8Content, realUrl, req.params.stream, config, cache);
+                assertLeaseUnchanged(config.SigningSecret, cloudtakPath, decoded.auth);
 
-                sendManifest(res, newM3U8);
+                upstream = realUrl;
             } else {
-                const cloudtakPath = await getCloudTAKPath(config, req.params.stream);
                 assertLeaseReadable(cloudtakPath, req.headers.authorization);
-                const url = getPlaylistUpstreamUrl(req.params.stream, cloudtakPath.proxy);
-
-                const headers = getManifestRequestHeaders(req.headers, url);
-                const method = getUpstreamRequestMethod(req.method);
-
-                const resPlaylist = await upstreamFetch(url, {
-                    method,
-                    headers
-                });
-
-                if (!resPlaylist.ok) {
-                    await throwPlaylistError(resPlaylist);
-                }
-
-                res.status(resPlaylist.status);
-
-                if (req.method === 'HEAD') {
-                    sendManifestHead(res);
-                    return;
-                }
-
-                const m3u8Content = await resPlaylist.text();
-                const newM3U8 = Manifest.rewrite(m3u8Content, url.href, req.params.stream, config, cache);
-
-                sendManifest(res, newM3U8);
+                upstream = getPlaylistUpstreamUrl(req.params.stream, cloudtakPath.proxy);
             }
+
+            const headers = getManifestRequestHeaders(req.headers, upstream);
+            const method = getUpstreamRequestMethod(req.method);
+
+            const resPlaylist = await upstreamFetch(upstream, {
+                method,
+                headers,
+                signal: AbortSignal.timeout(PLAYLIST_TIMEOUT_MS)
+            });
+
+            if (!resPlaylist.ok) {
+                await throwPlaylistError(resPlaylist);
+            }
+
+            res.status(resPlaylist.status);
+
+            if (req.method === 'HEAD') {
+                sendManifestHead(res);
+                return;
+            }
+
+            const m3u8Content = await readLimitedText(resPlaylist);
+
+            const newM3U8 = Manifest.rewrite(m3u8Content, String(upstream), req.params.stream, config, cache, leaseReadKey(config.SigningSecret, cloudtakPath));
+
+            sendManifest(res, newM3U8);
         } catch (err) {
             Err.respond(err, res);
         }
@@ -355,13 +360,18 @@ export default async function router(schema: Schema, config: Config) {
         try {
             const decoded = verifySignedUrl(config.SigningSecret, req.params.stream, req.query.token);
 
-            if (!decoded || typeof decoded === 'boolean') {
+            if (decoded === false) {
                 throw new Err(403, null, 'Invalid or expired signed URL');
             }
 
             const realUrl = cache.get<string>(`${req.params.stream}-${decoded.hash}`);
             if (!realUrl) {
-                return res.status(404).json({ error: 'Resource not found or expired' });
+                res.status(404).json({ error: 'Resource not found or expired' });
+                return;
+            }
+
+            if (isPlaylistType(decoded.type)) {
+                assertLeaseUnchanged(config.SigningSecret, await getCloudTAKPath(config, req.params.stream), decoded.auth);
             }
 
             const headers = getProxyRequestHeaders(req.headers, realUrl);
@@ -371,9 +381,12 @@ export default async function router(schema: Schema, config: Config) {
 
             res.status(segmentResp.status);
 
-            for (const [header, value] of getProxyResponseHeaders(segmentResp.headers)) {
+            for (const [header, value] of getProxyResponseHeaders(segmentResp.headers, realUrl)) {
                 res.setHeader(header, value);
             }
+
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
 
             if (!segmentResp.headers.has('content-type')) {
                 res.setHeader('Content-Type', 'application/octet-stream');

@@ -12,7 +12,7 @@ import type { InfrastructureConfig, NetworkConfig, SecretsConfig, StorageConfig 
 const EFS_MOUNT_PATH = '/opt/mediamtx';
 
 /** Fallback when no MediaMTX version is configured; matches the Dockerfile default */
-const DEFAULT_MEDIAMTX_VERSION = '1.22.1';
+const DEFAULT_MEDIAMTX_VERSION = '1.23.0';
 
 export interface MediaEcsServiceProps {
   environment: 'prod' | 'dev-test';

@@ -14,7 +14,7 @@ test('listCloudTAKPaths', async (t) => {
         res.end(JSON.stringify({ total: 0, items: [] }));
     });
 
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
     const previous = process.env.API_URL;
     process.env.API_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
@@ -33,11 +33,12 @@ test('listCloudTAKPaths', async (t) => {
     });
 });
 
+const lease = (id: number, path: string, proxy: string | null) => ({ id, path, proxy, recording: false });
+
 test('syncPaths', async (t) => {
     const added: string[] = [];
     const deleted: string[] = [];
 
-    const lease = (id: number, path: string, proxy: string | null) => ({ id, path, proxy, recording: false });
 
     const previousDispatcher = getGlobalDispatcher();
     const previousUrl = process.env.API_URL;

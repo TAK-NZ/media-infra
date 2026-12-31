@@ -8,7 +8,7 @@ import express from 'express';
 import Schema from '@openaddresses/batch-schema';
 import { StandardResponse } from './lib/types.js';
 
-const pkg = JSON.parse(String(fs.readFileSync(new URL('./package.json', import.meta.url))));
+const pkg = JSON.parse(String(fs.readFileSync(new URL('./package.json', import.meta.url)))) as { version: string };
 
 /**
  * Loopback-only port MediaMTX calls for authentication. Kept on 127.0.0.1: under
@@ -42,7 +42,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await schedule(config);
 }
 
-export default async function server(config: Config): Promise<void> {
+export default async function server(opts: Config): Promise<void> {
     const app = express();
 
     app.disable('x-powered-by');
@@ -90,24 +90,25 @@ export default async function server(config: Config): Promise<void> {
 
     await schema.load(
         new URL('./routes/', import.meta.url),
-        config,
+        opts,
         {
-            silent: config.silent
+            silent: opts.silent
         }
     );
 
-    const apiServer = http.createServer(app);
-    const authServer = http.createServer(app);
+    const handler: http.RequestListener = (req, res) => { app(req, res); };
+    const apiServer = http.createServer(handler);
+    const authServer = http.createServer(handler);
 
     return new Promise((resolve) => {
         authServer.listen(INTERNAL_AUTH_PORT, '127.0.0.1', () => {
             apiServer.listen(API_PORT, () => {
-                if (!config.silent) {
+                if (!opts.silent) {
                     console.log(`ok - http://localhost:${API_PORT}`);
                     console.log(`ok - http://127.0.0.1:${INTERNAL_AUTH_PORT}`);
                 }
 
-                return resolve();
+                resolve();
             });
         });
     });
