@@ -65,6 +65,10 @@ webrtcEncryption: no
 webrtcAllowOrigins: ['*']
 webrtcLocalUDPAddress: :8189
 webrtcLocalTCPAddress: :8189
+# How long to wait for every track a WebRTC publisher announces. A track that arrives later is
+# dropped for the whole session, so a camera slower than the 2s default left a browser publish with
+# sound and a black picture. A track that never arrives now delays going live by this long.
+webrtcTrackGatherTimeout: 10s
 # Interface IPs are the instance's private addresses, which external clients
 # cannot reach. The task definition sets MTX_WEBRTCADDITIONALHOSTS to the Elastic
 # IP so ICE candidates reference a routable address.
