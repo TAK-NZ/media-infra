@@ -31,7 +31,9 @@
 
 - :arrow_up: `aws-cdk` CLI 2.1153.0
 - :arrow_up: `minimatch` 11.0.31 in the development tools of both packages (GHSA-p9q2-3w37-w9wr)
-- :rocket: A root `.npmrc` sets `audit-level=critical`. `npm audit` still reports the copy of `minimatch` bundled inside `aws-cdk-lib` 2.280.0, which only a new CDK release can replace
+- :arrow_up: `aws-cdk-lib` 2.280.1
+- :arrow_up: `glob` 15.0.20 and `js-yaml` 4.3.3 in the development tools, through the overrides in `package.json` (GHSA-w4g8-mp59-hhc3, GHSA-2xrw-5p2q-h55j and three more `glob` advisories)
+- :rocket: A root `.npmrc` sets `audit-level=critical`. `npm audit` still reports packages bundled inside `aws-cdk-lib` 2.280.1, which only a new CDK release can replace
 
 #### Test streams keep KLV telemetry
 
