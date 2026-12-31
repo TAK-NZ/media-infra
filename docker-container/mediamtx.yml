@@ -15,7 +15,6 @@ writeTimeout: 30s
 
 authMethod: http
 authHTTPAddress: http://127.0.0.1:9995/auth
-authHTTPExclude: []
 authInternalUsers: []
 
 # Control API is consumed by the Node app over loopback only. With host network
