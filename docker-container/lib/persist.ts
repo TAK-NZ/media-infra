@@ -1,7 +1,7 @@
-import jwt from 'jsonwebtoken';
 import Err from '@openaddresses/batch-error';
 import type { Config } from './config.js';
-import { managementToken } from './auth.js';
+import { managementToken, leaseToken } from './auth.js';
+import { isSegment, segment } from './segment.js';
 import { fetch } from 'undici';
 import { CloudTAKRemotePath, CloudTAKRemotePaths, Path } from './types.js';
 import { createPayload, isHLSPath, pathNeedsUpdate } from './payload.js';
@@ -70,7 +70,7 @@ export async function syncPaths(config: Config): Promise<void> {
 }
 
 export async function removeMediaMTXPath(config: Config, uuid: string): Promise<void> {
-    const url = new URL(`http://localhost:4000/v3/config/paths/delete/${uuid}`);
+    const url = new URL(`http://localhost:4000/v3/config/paths/delete/${segment(uuid)}`);
 
     const res = await fetch(url, {
         method: 'DELETE',
@@ -83,7 +83,7 @@ export async function removeMediaMTXPath(config: Config, uuid: string): Promise<
 }
 
 export async function createMediaMTXPath(config: Config, path: Static<typeof Path>): Promise<void> {
-    const url = new URL(`http://localhost:4000/v3/config/paths/add/${path.name}`);
+    const url = new URL(`http://localhost:4000/v3/config/paths/add/${segment(path.name)}`);
 
     const res = await fetch(url, {
         method: 'POST',
@@ -98,7 +98,7 @@ export async function createMediaMTXPath(config: Config, path: Static<typeof Pat
 }
 
 export async function updateMediaMTXPath(config: Config, path: Static<typeof Path>): Promise<void> {
-    const url = new URL(`http://localhost:4000/v3/config/paths/replace/${path.name}`);
+    const url = new URL(`http://localhost:4000/v3/config/paths/replace/${segment(path.name)}`);
 
     const res = await fetch(url, {
         method: 'POST',
@@ -156,16 +156,16 @@ export async function listMediaMTXPathsMap(config: Config): Promise<Map<string, 
 }
 
 export async function getCloudTAKPath(config: Config, path: string): Promise<Static<typeof CloudTAKRemotePath>> {
-    if (!path || path === '.' || path === '..' || /[/\\?#%]/.test(path)) {
+    if (!isSegment(path)) {
         throw new Err(404, null, 'Lease not found');
     }
 
-    const url = new URL(process.env.API_URL + `/api/video/lease/${encodeURIComponent(path)}`);
+    const url = new URL(process.env.API_URL + `/api/video/lease/${segment(path)}`);
 
     const res = await fetch(url, {
         method: 'GET',
         headers: {
-            Authorization: `Bearer etl.${jwt.sign({ access: 'lease', id: 'any', internal: true }, config.SigningSecret)}`
+            Authorization: `Bearer etl.${leaseToken(config.SigningSecret)}`
         }
     });
 
@@ -207,7 +207,7 @@ export async function listCloudTAKPaths(config: Config): Promise<Map<string, Sta
         const res = await fetch(url, {
             method: 'GET',
             headers: {
-                Authorization: `Bearer etl.${jwt.sign({ access: 'lease', id: 'any', internal: true }, config.SigningSecret)}`
+                Authorization: `Bearer etl.${leaseToken(config.SigningSecret)}`
             }
         });
 
