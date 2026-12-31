@@ -43,7 +43,7 @@ test('generateSignedUrl', async (t) => {
         const token = new URL(url, 'http://localhost').searchParams.get('token') as string;
 
         const decoded = verifySignedUrl('secret', 'stream', token);
-        assert.ok(decoded, 'token verifies');
+        assert.ok(decoded !== false, 'token verifies');
         assert.equal(decoded.path, 'stream');
         assert.equal(decoded.hash, 'hash');
         assert.equal(decoded.type, 'm3u8');
@@ -51,6 +51,12 @@ test('generateSignedUrl', async (t) => {
         assert.equal(verifySignedUrl('wrong', 'stream', token), false);
     });
 });
+
+function ttlSeconds(cache: NodeCache, key: string): number {
+    const ttl = cache.getTtl(key);
+    assert.ok(ttl !== undefined && ttl > 0, `${key} is cached with an expiry`);
+    return Math.round((ttl - Date.now()) / 1000);
+}
 
 test('Manifest.rewrite resource cache lifetime', async (t) => {
     const config = { SigningSecret: 'secret' } as never;
@@ -68,12 +74,6 @@ test('Manifest.rewrite resource cache lifetime', async (t) => {
         'seg0.mp4',
         ''
     ].join('\n');
-
-    function ttlSeconds(cache: NodeCache, key: string): number {
-        const ttl = cache.getTtl(key);
-        assert.ok(ttl, `${key} is cached with an expiry`);
-        return Math.round((ttl - Date.now()) / 1000);
-    }
 
     await t.test('keeps a nested playlist resolvable for as long as its token', () => {
         const cache = new NodeCache();
