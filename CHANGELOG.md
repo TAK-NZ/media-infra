@@ -12,6 +12,10 @@
 
 ### Pending Release
 
+#### TLS 1.3
+
+- :rocket: The playback (9996), API (9997) and WebRTC signalling (8889) listeners accept TLS 1.3 only, with the policy `ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09`. A client without TLS 1.3 can no longer connect to them. RTMPS (1936) and RTSPS (8555) still accept TLS 1.2 and 1.3
+
 ### v9.24.0 - 2026-12-31
 
 > [!NOTE]
