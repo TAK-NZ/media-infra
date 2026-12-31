@@ -12,6 +12,15 @@
 
 ### Pending Release
 
+### v9.24.0 - 2026-12-31
+
+> [!NOTE]
+> TAK-NZ versions follow [dfpc-coe/media-infra](https://github.com/dfpc-coe/media-infra). This release is level with
+> upstream v9.24.0 and includes upstream v9.19.0 to v9.23.1.
+
+- :rocket: A cached authorization of a CloudTAK video share link ends when the link expires
+  - TAK-NZ: our CloudTAK does not create share links yet
+
 #### Lambda runtime
 
 - :arrow_up: The two Lambda functions that empty the media cluster on stack deletion now run on Node.js 26.x instead of 22.x
@@ -42,6 +51,50 @@
 
 > [!IMPORTANT]
 > A publisher or reader that connects over SRT without the passphrase is rejected from that deployment on. Use the SRT URL of the Video Lease in CloudTAK.
+
+### v9.23.1 - 2026-12-31
+
+- :rocket: Open RTSPS (8322) and RTMPS (1936) in the security group and task port mappings
+  - TAK-NZ: not taken. The Network Load Balancer already serves RTSPS (8555) and RTMPS (1936)
+
+### v9.23.0 - 2026-12-31
+
+- :tada: With `ACM_CERTIFICATE_ARN` set, MediaMTX also serves RTSPS (8322) and RTMPS (1936). Plain RTSP and RTMP stay available
+  - TAK-NZ: not taken. TLS ends at the load balancer. Only the updated source guard patch of this release is used
+
+### v9.22.0 - 2026-12-30
+
+- :arrow_up: Update MediaMTX to 1.23.0
+  - TAK-NZ: the version is set in `cdk.json`. The deprecated `authHTTPExclude` setting is removed from `mediamtx.yml`
+
+### v9.21.0 - 2026-12-25
+
+- :bug: A media segment of an outside HLS source was returned with every header the source sent, including its `Content-Type` - a user could point a Video Lease at a page of their own and have it served, as an active document, from the address of the Media Server. Only the headers a player needs are now passed on from an outside source, and every segment is sent with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`
+- :bug: A signed variant playlist URL was accepted on the segment route, which does not check the Lease - the playlist could still be read after the Lease expired, was deleted or had its read login changed. The segment route now makes the same Lease check for a playlist
+- :bug: The management routes placed the path name in the address of the MediaMTX control API as written - a management token could reach other control API routes with an encoded `../`. A path name that is not a single path segment is now refused, in the management routes and in the path sync
+- :bug: `POST /auth`, which MediaMTX calls on the loopback interface, was also answered on the public port. It is now only answered for a loopback caller
+- :rocket: The internal Lease token sent to CloudTAK now expires after 2 minutes
+- :rocket: `coturn::url` and `MTX_WEBRTCADDITIONALHOSTS` are only written to the MediaMTX config when they are hostnames or addresses
+  - TAK-NZ: not taken. We have no `configure.ts` and no CoTURN
+- :white_check_mark: Add tests for the path name check, the segment headers and the segment route Lease check
+
+### v9.20.0 - 2026-12-25
+
+- :bug: The HLS playlist route read a playlist from an outside source with no limit on its size or the time taken, and signed & cached every entry - a logged in user could point a Video Lease at a very large playlist of their own and exhaust the memory & CPU of the Media Server. A playlist is now limited to 1 MB, 5,000 entries and 10 seconds, and a single Lease to 20,000 cached entries - Credit @ferinode - BTY-2026-12-25-Media-Server-Oversized-Playlist
+- :bug: A signed variant playlist URL of an outside HLS source was honoured for 12 hours without checking the Lease again - a viewer could keep watching after the Lease expired, was deleted or had its read login changed. The Lease is now checked each time a signed playlist URL is used, and the URL is bound to the read login the Lease had when it was issued - Credit @ferinode - BTY-2026-12-25-Variant-Playlist-Link-Outlives-Lease
+- :bug: A Lease source with an uppercase scheme (`HTTP://`) was not recognised as an HLS source and was passed to MediaMTX, which refused it and stopped that round of the path sync. The scheme is now matched in either case, and a path that MediaMTX refuses no longer stops the remaining paths from being synced - BTY-2026-12-25-Uppercase-Source-Scheme-Skips-HLS-Guard
+- :bug: The HLS playlist route placed the stream name in the address of its Lease lookup as written - an unauthenticated request with an encoded `../` in the stream name had the Media Server ask CloudTAK for a different route with its internal Lease token, and then fetch the `proxy` address named in the reply. A stream name that is not a single path segment is now refused before any request is made, and a reply that is not the Lease with that stream name is refused - Credit sarungt656@gmail.com - BTY-2026-12-25-Media-Server-Stream-Name-Path-Traversal
+- :white_check_mark: Add tests for the playlist limits and the HLS playlist route
+
+### v9.19.0 - 2026-12-25
+
+- :bug: A Video Lease source (RTSP, RTMP or SRT) could answer with a redirect to an internal address, which MediaMTX followed without a check - a user could watch a stream on the internal network through a public address of their own. The MediaMTX build now refuses to connect a source to an internal address, at the moment of connecting and after a redirect - Credit @beartester34 - BTY-2026-12-23-Media-Server-Camera-Redirect-SSRF
+- :rocket: Internal sources on the CloudTAK `media::proxy::allow` list are permitted for RTSP, RTMP, SRT and outside HLS sources. The list is read from `GET /api/video/proxy` on every sync - until CloudTAK has that route, every internal source is refused
+  - TAK-NZ: TAK-NZ/CloudTAK has this route since it took upstream v14.21.13. The MediaMTX patch is in `docker-container/mediamtx/`
+- :white_check_mark: Add tests for the source address check, run during the image build, and for the allow list sync
+- :arrow_up: Update to TypeScript 7
+- :rocket: Replace ESLint with type-aware `oxlint`, run before the tests, and fix the issues it reported
+  - TAK-NZ: `npm run lint` failed before this, because the media container had no ESLint config
 
 ### v9.18.0 - 2026-12-24
 

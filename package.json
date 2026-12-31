@@ -1,6 +1,6 @@
 {
   "name": "@tak-nz/media-infra",
-  "version": "9.18.0",
+  "version": "9.24.0",
   "description": "Media infrastructure for TAK-NZ project using AWS CDK",
   "private": true,
   "scripts": {
