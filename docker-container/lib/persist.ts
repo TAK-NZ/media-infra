@@ -1,14 +1,17 @@
-import jwt from 'jsonwebtoken';
+import Err from '@openaddresses/batch-error';
 import type { Config } from './config.js';
-import { managementToken } from './auth.js';
+import { managementToken, leaseToken } from './auth.js';
+import { isSegment, segment } from './segment.js';
 import { fetch } from 'undici';
 import { CloudTAKRemotePath, CloudTAKRemotePaths, Path } from './types.js';
 import { createPayload, isHLSPath, pathNeedsUpdate } from './payload.js';
 import type { Static } from '@sinclair/typebox';
-import cron from 'node-cron';
+import { Value } from '@sinclair/typebox/value';
+import { schedule as cronSchedule } from 'node-cron';
+import { syncSourceAllow } from './source-allow.js';
 
 export async function schedule(config: Config) {
-    cron.schedule('0,10,20,30,40,50 * * * * *', async () => {
+    cronSchedule('0,10,20,30,40,50 * * * * *', async () => {
         try {
             await sync(config);
         } catch (err) {
@@ -21,6 +24,7 @@ export async function schedule(config: Config) {
  * Perform a single sync operation
  */
 export async function sync(config: Config) {
+    await syncSourceAllow(config);
     await syncPaths(config);
 }
 
@@ -66,7 +70,7 @@ export async function syncPaths(config: Config): Promise<void> {
 }
 
 export async function removeMediaMTXPath(config: Config, uuid: string): Promise<void> {
-    const url = new URL(`http://localhost:4000/v3/config/paths/delete/${uuid}`);
+    const url = new URL(`http://localhost:4000/v3/config/paths/delete/${segment(uuid)}`);
 
     const res = await fetch(url, {
         method: 'DELETE',
@@ -79,7 +83,7 @@ export async function removeMediaMTXPath(config: Config, uuid: string): Promise<
 }
 
 export async function createMediaMTXPath(config: Config, path: Static<typeof Path>): Promise<void> {
-    const url = new URL(`http://localhost:4000/v3/config/paths/add/${path.name}`);
+    const url = new URL(`http://localhost:4000/v3/config/paths/add/${segment(path.name)}`);
 
     const res = await fetch(url, {
         method: 'POST',
@@ -94,7 +98,7 @@ export async function createMediaMTXPath(config: Config, path: Static<typeof Pat
 }
 
 export async function updateMediaMTXPath(config: Config, path: Static<typeof Path>): Promise<void> {
-    const url = new URL(`http://localhost:4000/v3/config/paths/replace/${path.name}`);
+    const url = new URL(`http://localhost:4000/v3/config/paths/replace/${segment(path.name)}`);
 
     const res = await fetch(url, {
         method: 'POST',
@@ -152,21 +156,34 @@ export async function listMediaMTXPathsMap(config: Config): Promise<Map<string, 
 }
 
 export async function getCloudTAKPath(config: Config, path: string): Promise<Static<typeof CloudTAKRemotePath>> {
-    const url = new URL(process.env.API_URL + `/api/video/lease/${path}`);
+    if (!isSegment(path)) {
+        throw new Err(404, null, 'Lease not found');
+    }
+
+    const url = new URL(process.env.API_URL + `/api/video/lease/${segment(path)}`);
 
     const res = await fetch(url, {
         method: 'GET',
         headers: {
-            Authorization: `Bearer etl.${jwt.sign({ access: 'lease', id: 'any', internal: true }, String(config.SigningSecret))}`
+            Authorization: `Bearer etl.${leaseToken(config.SigningSecret)}`
         }
     });
 
-    if (!res.ok) {
+    if (res.status === 400 || res.status === 404) {
+        throw new Err(404, null, 'Lease not found');
+    } else if (!res.ok) {
         console.error(`Failed CloudTAK API Call: ${url.toString()}`);
         throw new Error(await res.text());
     }
 
-    return await res.json() as Static<typeof CloudTAKRemotePath>;
+    const lease = await res.json();
+
+    if (!Value.Check(CloudTAKRemotePath, lease) || lease.path !== path) {
+        console.error(`Unexpected CloudTAK Lease reply: ${url.toString()}`);
+        throw new Err(404, null, 'Lease not found');
+    }
+
+    return lease;
 }
 
 export async function listCloudTAKPaths(config: Config): Promise<Map<string, Static<typeof CloudTAKRemotePath>>> {
@@ -190,7 +207,7 @@ export async function listCloudTAKPaths(config: Config): Promise<Map<string, Sta
         const res = await fetch(url, {
             method: 'GET',
             headers: {
-                Authorization: `Bearer etl.${jwt.sign({ access: 'lease', id: 'any', internal: true }, config.SigningSecret)}`
+                Authorization: `Bearer etl.${leaseToken(config.SigningSecret)}`
             }
         });
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getManifestRequestHeaders, getProxyRequestHeaders, getUpstreamErrorDetail } from '../routes/hls.js';
+import { getManifestRequestHeaders, getProxyRequestHeaders, getProxyResponseHeaders, getUpstreamErrorDetail } from '../routes/hls.js';
 
 test('getUpstreamErrorDetail', async (t) => {
     await t.test('returns the reason from a MediaMTX error body', () => {
@@ -79,5 +79,33 @@ test('getProxyRequestHeaders', async (t) => {
             authorization: 'Bearer token',
             accept: 'application/vnd.apple.mpegurl'
         });
+    });
+});
+
+test('getProxyResponseHeaders', async (t) => {
+    await t.test('only passes on player headers from an outside source', () => {
+        const headers = new Headers({
+            'content-type': 'video/mp2t',
+            'service-worker-allowed': '/',
+            'strict-transport-security': 'max-age=0',
+            'www-authenticate': 'Basic'
+        });
+
+        assert.deepEqual(getProxyResponseHeaders(headers, 'https://example.com/seg.ts'), [
+            ['content-type', 'video/mp2t']
+        ]);
+    });
+
+    await t.test('passes on the headers of the local MediaMTX output', () => {
+        const headers = new Headers({
+            'content-type': 'video/mp4',
+            'www-authenticate': 'Basic',
+            connection: 'keep-alive'
+        });
+
+        assert.deepEqual(getProxyResponseHeaders(headers, 'http://localhost:8888/stream/seg.mp4'), [
+            ['content-type', 'video/mp4'],
+            ['www-authenticate', 'Basic']
+        ]);
     });
 });

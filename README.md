@@ -219,7 +219,7 @@ npm run deploy:dev -- --context logLevel=debug
 npm run deploy:prod -- --context imageRetentionCount=10 --context scanOnPush=true
 
 # Override MediaMTX version (drives both the base image and the source build)
-npm run deploy:dev -- --context mediamtxVersion=1.22.1
+npm run deploy:dev -- --context mediamtxVersion=1.23.0
 ```
 
 ## 📚 Documentation
