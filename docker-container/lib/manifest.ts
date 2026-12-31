@@ -13,6 +13,37 @@ import { isLocalUpstream } from './upstream.js';
  */
 const CACHE_TTL_MARGIN_SECONDS = 60;
 
+export const MAX_PLAYLIST_RESOURCES = 5000;
+export const MAX_STREAM_RESOURCES = 20000;
+
+const counters = new WeakMap<NodeCache, Map<string, number>>();
+
+/**
+ * Resources currently held in a cache for each stream
+ */
+function streamCounts(cache: NodeCache): Map<string, number> {
+    let counts = counters.get(cache);
+    if (counts) return counts;
+
+    const created = new Map<string, number>();
+    counts = created;
+
+    const release = (key: string) => {
+        const stream = key.slice(0, key.lastIndexOf('-'));
+        const count = (created.get(stream) ?? 0) - 1;
+
+        if (count > 0) created.set(stream, count);
+        else created.delete(stream);
+    };
+
+    cache.on('del', release);
+    cache.on('expired', release);
+    cache.on('flush', () => { created.clear(); });
+
+    counters.set(cache, counts);
+    return counts;
+}
+
 export class Manifest {
     static readonly URI_TAGS = ['#EXT-X-MAP', '#EXT-X-MEDIA', '#EXT-X-PART', '#EXT-X-PRELOAD-HINT'];
 
@@ -25,7 +56,8 @@ export class Manifest {
         baseUrl: string,
         stream: string,
         config: Config,
-        cache: NodeCache
+        cache: NodeCache,
+        auth: string = ''
     ): string {
         const resolved = new URL(uri, baseUrl);
 
@@ -46,12 +78,25 @@ export class Manifest {
             throw new Err(400, null, `Unsupported media segment type: ${ext}`);
         }
 
-        const { url, expires } = generateSignedUrl(config.SigningSecret, stream, resourceHash, ext.slice(1));
+        const { url, expires } = generateSignedUrl(config.SigningSecret, stream, resourceHash, ext.slice(1), auth);
+
+        const key = `${stream}-${resourceHash}`;
+
+        if (!cache.has(key)) {
+            const counts = streamCounts(cache);
+            const count = counts.get(stream) ?? 0;
+
+            if (count >= MAX_STREAM_RESOURCES) {
+                throw new Err(429, null, 'Stream has too many active resources');
+            }
+
+            counts.set(stream, count + 1);
+        }
 
         // The cache entry must outlive the token signed for it, otherwise an
         // expiring mapping turns a valid token into a 404 "resource not found"
         // instead of the resource it signs
-        cache.set(`${stream}-${resourceHash}`, absoluteUrl, expires + CACHE_TTL_MARGIN_SECONDS);
+        cache.set(key, absoluteUrl, expires + CACHE_TTL_MARGIN_SECONDS);
 
         return url;
     }
@@ -61,13 +106,14 @@ export class Manifest {
         baseUrl: string,
         stream: string,
         config: Config,
-        cache: NodeCache
+        cache: NodeCache,
+        auth: string = ''
     ): string | null {
         const isUriTag = Manifest.URI_TAGS.some((tag) => line.startsWith(`${tag}:`));
         if (!isUriTag || !line.includes('URI="')) return null;
 
         return line.replace(/URI="([^"]+)"/, (_match, uri: string) => {
-            const signedUrl = Manifest.rewriteSignedUrl(uri, baseUrl, stream, config, cache);
+            const signedUrl = Manifest.rewriteSignedUrl(uri, baseUrl, stream, config, cache, auth);
             return `URI="${signedUrl}"`;
         });
     }
@@ -77,21 +123,31 @@ export class Manifest {
         baseUrl: string,
         stream: string,
         config: Config,
-        cache: NodeCache
+        cache: NodeCache,
+        auth: string = ''
     ): string {
         if (!content.startsWith('#EXTM3U')) {
-            console.error('Invalid M3U8 Manifest:', content);
+            console.error('Invalid M3U8 Manifest:', content.slice(0, 512));
             throw new Err(400, null, 'Invalid M3U8 Manifest');
         }
 
         const lines = content.split('\n');
+
+        const resources = lines.filter((line) => {
+            const trimmed = line.trim();
+            return trimmed.length > 0 && (!trimmed.startsWith('#') || trimmed.includes('URI="'));
+        }).length;
+
+        if (resources > MAX_PLAYLIST_RESOURCES) {
+            throw new Err(413, null, 'Playlist has too many entries');
+        }
 
         const transformed = lines.map((line) => {
             const trimmed = line.trim();
 
             if (!trimmed) return line;
 
-            const rewrittenUriTag = Manifest.rewriteUriTag(trimmed, baseUrl, stream, config, cache);
+            const rewrittenUriTag = Manifest.rewriteUriTag(trimmed, baseUrl, stream, config, cache, auth);
             if (rewrittenUriTag) {
                 return rewrittenUriTag;
             }
@@ -102,7 +158,7 @@ export class Manifest {
             }
 
             // Handle URLs
-            return Manifest.rewriteSignedUrl(trimmed, baseUrl, stream, config, cache);
+            return Manifest.rewriteSignedUrl(trimmed, baseUrl, stream, config, cache, auth);
         });
 
         return transformed.join('\n');

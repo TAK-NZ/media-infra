@@ -14,8 +14,8 @@ import { getCloudTAKPath } from '../lib/persist.js';
 import { Manifest } from '../lib/manifest.js';
 import Err from '@openaddresses/batch-error';
 import { isHLSPath } from '../lib/payload.js';
-import { upstreamFetch, isLocalUpstream, LOCAL_HLS_ORIGIN } from '../lib/upstream.js';
-import { assertLeaseReadable } from '../lib/lease-auth.js';
+import { upstreamFetch, readLimitedText, isLocalUpstream, LOCAL_HLS_ORIGIN, PLAYLIST_TIMEOUT_MS } from '../lib/upstream.js';
+import { assertLeaseReadable, assertLeaseUnchanged, leaseReadKey } from '../lib/lease-auth.js';
 
 const REQUEST_HEADER_ALLOWLIST = ['authorization', 'user-agent', 'accept', 'accept-language', 'accept-encoding', 'range', 'if-range', 'if-none-match', 'if-modified-since'];
 
@@ -42,7 +42,7 @@ const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
  *
  * The default TTL only applies to entries written without one.
  */
-const cache = new NodeCache({ stdTTL: 600 });
+const cache = new NodeCache({ stdTTL: 600, useClones: false });
 
 /**
  * Send an HLS playlist with caching disabled.
@@ -237,7 +237,7 @@ export function getUpstreamErrorDetail(body: string): string | null {
 async function throwPlaylistError(resPlaylist: Response): Promise<never> {
     let detail: string | null = null;
     try {
-        detail = getUpstreamErrorDetail(await resPlaylist.text());
+        detail = getUpstreamErrorDetail(await readLimitedText(resPlaylist));
     } catch {
         // Body unreadable - fall back to status text
     }
@@ -271,6 +271,8 @@ export default async function router(schema: Schema, config: Config) {
         try {
             let upstream: string | URL;
 
+            const cloudtakPath = await getCloudTAKPath(config, req.params.stream);
+
             if (req.query.token) {
                 const decoded = verifySignedUrl(config.SigningSecret, req.params.stream, req.query.token);
 
@@ -284,9 +286,10 @@ export default async function router(schema: Schema, config: Config) {
                     return;
                 }
 
+                assertLeaseUnchanged(config.SigningSecret, cloudtakPath, decoded.auth);
+
                 upstream = realUrl;
             } else {
-                const cloudtakPath = await getCloudTAKPath(config, req.params.stream);
                 assertLeaseReadable(cloudtakPath, req.headers.authorization);
                 upstream = getPlaylistUpstreamUrl(req.params.stream, cloudtakPath.proxy);
             }
@@ -296,7 +299,8 @@ export default async function router(schema: Schema, config: Config) {
 
             const resPlaylist = await upstreamFetch(upstream, {
                 method,
-                headers
+                headers,
+                signal: AbortSignal.timeout(PLAYLIST_TIMEOUT_MS)
             });
 
             if (!resPlaylist.ok) {
@@ -310,9 +314,9 @@ export default async function router(schema: Schema, config: Config) {
                 return;
             }
 
-            const m3u8Content = await resPlaylist.text();
+            const m3u8Content = await readLimitedText(resPlaylist);
 
-            const newM3U8 = Manifest.rewrite(m3u8Content, String(upstream), req.params.stream, config, cache);
+            const newM3U8 = Manifest.rewrite(m3u8Content, String(upstream), req.params.stream, config, cache, leaseReadKey(config.SigningSecret, cloudtakPath));
 
             sendManifest(res, newM3U8);
         } catch (err) {
