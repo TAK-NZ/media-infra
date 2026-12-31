@@ -12,6 +12,10 @@
 
 ### Pending Release
 
+#### TLS 1.3
+
+- :rocket: The playback (9996), API (9997) and WebRTC signalling (8889) listeners accept TLS 1.3 only, with the policy `ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09`. A client without TLS 1.3 can no longer connect to them. RTMPS (1936) and RTSPS (8555) still accept TLS 1.2 and 1.3
+
 #### Lambda runtime
 
 - :arrow_up: The two Lambda functions that empty the media cluster on stack deletion now run on Node.js 26.x instead of 22.x
