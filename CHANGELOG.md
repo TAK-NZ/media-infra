@@ -18,6 +18,8 @@
 
 #### Browser publishing
 - :bug: A browser or other WebRTC publisher whose video starts late no longer loses it. MediaMTX dropped a track that arrived more than 2 seconds after the connection, for the whole session, so viewers saw a black picture. It now waits 10 seconds
+#### Licence notice
+- :pencil2: Update the licence notice in the README
 
 ### v9.24.0 - 2026-12-31
 
